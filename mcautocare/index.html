@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="MC AutoCare">
 <meta name="theme-color" content="#0b0f17">
 <title>MC AutoCare</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230b0f17'/%3E%3Ctext x='90' y='112' font-family='Arial Black,Arial' font-weight='900' font-size='72' fill='%2338bdf8' text-anchor='middle'%3EMC%3C/text%3E%3C/svg%3E">
 <style>
 :root{--bg:#0b0f17;--card:#141a26;--card2:#1b2333;--line:#263044;--txt:#e8edf5;--mut:#8a96ab;--acc:#38bdf8;--acc2:#0ea5e9;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
@@ -17,6 +18,7 @@ html,body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkM
 body{padding:env(safe-area-inset-top) 0 calc(80px + env(safe-area-inset-bottom))}
 header{padding:18px 18px 8px;display:flex;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:10px}
+.logo img{width:100%;height:100%;object-fit:cover;border-radius:11px}
 .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--acc),#6366f1);display:grid;place-items:center;font-weight:900;font-size:15px;color:#05101c}
 .brand h1{font-size:19px;letter-spacing:-.3px}
 .brand small{display:block;color:var(--mut);font-size:12px;font-weight:500}
@@ -84,7 +86,7 @@ textarea{min-height:70px;resize:vertical}
 </head>
 <body>
 <header>
-  <div class="brand"><div class="logo">MC</div><div><h1>MC AutoCare</h1><small>Finanças & Clientes</small></div></div>
+  <div class="brand"><div class="logo" id="hLogo">MC</div><div><h1>MC AutoCare</h1><small>Finanças & Clientes</small></div></div>
 </header>
 
 <main>
@@ -138,6 +140,18 @@ textarea{min-height:70px;resize:vertical}
   <h3>Tabela de serviços</h3>
   <div class="card" id="listaCat"></div>
   <button class="btn sec" onclick="formCat()">+ Novo serviço na tabela</button>
+  <h3>Dados do orçamento (PDF)</h3>
+  <div class="card">
+   <label style="margin-top:0">Logo</label>
+   <div style="display:flex;align-items:center;gap:12px"><div class="logo" id="cfgLogo" style="width:56px;height:56px;font-size:18px">MC</div><button class="btn sec" style="margin:0;flex:1" onclick="$('upLogo').click()">Escolher imagem da logo</button></div>
+   <input type="file" id="upLogo" accept="image/*" style="display:none" onchange="carregaLogo(event)">
+   <label>Nome do negócio</label><input id="cfNome" onchange="salvaCfg()">
+   <label>WhatsApp / telefone</label><input id="cfTel" inputmode="tel" onchange="salvaCfg()">
+   <label>Endereço / cidade</label><input id="cfEnd" onchange="salvaCfg()">
+   <label>Chave Pix</label><input id="cfPix" onchange="salvaCfg()">
+   <label>Validade do orçamento (dias)</label><input id="cfVal" inputmode="numeric" onchange="salvaCfg()">
+   <label>Texto no rodapé do orçamento</label><textarea id="cfTxt" onchange="salvaCfg()"></textarea>
+  </div>
   <h3>Backup</h3>
   <div class="card" style="color:var(--mut);font-size:13.5px;line-height:1.5">Os dados ficam salvos neste iPhone. Faça backup de vez em quando pra não perder nada se trocar de celular.</div>
   <button class="btn sec" onclick="exportar()">⬇️ Exportar backup</button>
@@ -171,6 +185,7 @@ if(!S)S={clientes:[],atend:[],despesas:[],catalogo:[
  {nome:'Lavagem simples',preco:50},{nome:'Lavagem completa',preco:80},{nome:'Lavagem detalhada',preco:150},
  {nome:'Higienização interna',preco:250},{nome:'Cera / Proteção',preco:120},{nome:'Vitrificação',preco:600},
  {nome:'Lavagem de motor',preco:60},{nome:'Busca e entrega',preco:20}]};
+S.cfg=Object.assign({nome:'MC AutoCare',tel:'',end:'',pix:'',validade:7,txt:'Obrigado pela preferência! Seu carro em boas mãos.',logo:'',numOrc:0},S.cfg||{});
 let S0;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Não consegui salvar no aparelho',1)}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -202,7 +217,7 @@ function ultimaVisita(cid){const l=S.atend.filter(a=>a.clienteId===cid&&a.status
 /* RENDER */
 function render(){
  document.querySelectorAll('#mesLbl,.mesLbl2').forEach(e=>e.textContent=nomeMes(mes));
- if(view==='inicio')rInicio();if(view==='atend')rAtend();if(view==='cli')rClientes();if(view==='desp')rDesp();if(view==='mais')rCat();
+ if(view==='inicio')rInicio();if(view==='atend')rAtend();if(view==='cli')rClientes();if(view==='desp')rDesp();if(view==='mais'){rCat();rCfg()}
 }
 function linhaAt(a){const c=cli(a.clienteId);
  const st=a.status==='agendado'?`<span class="pill p-ag">Agendado ${fmtD(a.data)}${a.hora?' '+a.hora:''}</span>`:a.pago?`<span class="pill p-ok">Pago · ${esc(a.forma)}</span>`:`<span class="pill p-pend">A receber</span>`;
@@ -260,6 +275,58 @@ function rDesp(){
  $('listaDesp').innerHTML=l.length?l.map(d=>`<div class="row" onclick="formDesp('${d.id}')"><div class="ic">🧾</div><div class="mid"><div class="t">${esc(d.desc||d.cat)}</div><div class="s">${esc(d.cat)} · ${fmtD(d.data)}</div></div><div class="r neg">-${R(d.valor)}</div></div>`).join(''):'<div class="empty">Nenhuma despesa neste mês.</div>';
 }
 
+function rCfg(){const c=S.cfg;$('cfNome').value=c.nome;$('cfTel').value=c.tel;$('cfEnd').value=c.end;$('cfPix').value=c.pix;$('cfVal').value=c.validade;$('cfTxt').value=c.txt;
+ const li=c.logo?`<img src="${c.logo}" alt="">`:'MC';$('cfgLogo').innerHTML=li;$('hLogo').innerHTML=li}
+function salvaCfg(){Object.assign(S.cfg,{nome:$('cfNome').value.trim()||'MC AutoCare',tel:$('cfTel').value.trim(),end:$('cfEnd').value.trim(),pix:$('cfPix').value.trim(),validade:parseInt($('cfVal').value)||7,txt:$('cfTxt').value.trim()});save();toast('Dados salvos ✔')}
+function carregaLogo(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const m=300,k=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);S.cfg.logo=cv.toDataURL('image/jpeg',.9);save();rCfg();toast('Logo salva ✔')};im.src=r.result};r.readAsDataURL(f);e.target.value=''}
+
+/* ORÇAMENTO PDF */
+async function gerarOrc(){
+ if(!window.jspdf)return toast('Sem internet pra gerar o PDF agora',1);
+ const c=S.cfg,sel=$('aCli').value,cl=sel==='__novo'?{nome:$('ncNome').value.trim(),tel:$('ncTel').value.trim()}:(cli(sel)||{nome:'',tel:''});
+ let itens=[...document.querySelectorAll('#aSvcs .on')].map(b=>({n:b.dataset.n,p:+b.dataset.p}));
+ const total=num($('aVal').value);
+ if(!itens.length&&!total)return toast('Marca os serviços ou coloca o valor',1);
+ if(!itens.length)itens=[{n:'Serviço',p:total}];
+ const sub=itens.reduce((s,i)=>s+i.p,0),dif=total-sub;
+ const M=v=>R(v).replace(/\u00a0/g,' ');
+ c.numOrc=(c.numOrc||0)+1;save();const nOrc=String(c.numOrc).padStart(4,'0');
+ const {jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'a4'});
+ const hj=new Date(),vd=new Date();vd.setDate(vd.getDate()+(+c.validade||7));const df=x=>x.toLocaleDateString('pt-BR');
+ // cabeçalho
+ d.setFillColor(11,15,23);d.rect(0,0,210,44,'F');d.setFillColor(56,189,248);d.rect(0,44,210,1.6,'F');
+ let x0=14;if(c.logo){try{d.addImage(c.logo,'JPEG',14,9,26,26);x0=46}catch(e){}}
+ d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(18);d.text(c.nome,x0,20);
+ d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(170,180,195);
+ if(c.tel)d.text('WhatsApp: '+c.tel,x0,27);if(c.end)d.text(c.end,x0,c.tel?32:27);
+ d.setTextColor(56,189,248);d.setFont('helvetica','bold');d.setFontSize(15);d.text('ORÇAMENTO',196,19,{align:'right'});
+ d.setTextColor(255);d.setFontSize(10);d.setFont('helvetica','normal');d.text('Nº '+nOrc,196,26,{align:'right'});d.text('Data: '+df(hj),196,31,{align:'right'});
+ // cliente
+ let y=58;d.setTextColor(120,130,145);d.setFontSize(8);d.setFont('helvetica','bold');d.text('CLIENTE',14,y);
+ d.setTextColor(20,25,35);d.setFontSize(12);d.text(cl.nome||'Cliente',14,y+6);d.setFont('helvetica','normal');d.setFontSize(10);
+ const info=[cl.tel&&('Tel: '+cl.tel),$('aVeic').value.trim()&&('Veículo: '+$('aVeic').value.trim())].filter(Boolean).join('   |   ');if(info)d.text(info,14,y+12);
+ // tabela
+ y=82;d.setFillColor(241,245,249);d.rect(14,y,182,9,'F');d.setFont('helvetica','bold');d.setFontSize(9);d.setTextColor(90,100,115);
+ d.text('SERVIÇO',18,y+6);d.text('VALOR',192,y+6,{align:'right'});y+=9;
+ d.setFont('helvetica','normal');d.setFontSize(11);d.setTextColor(20,25,35);
+ itens.forEach(i=>{const ln=d.splitTextToSize(i.n,140);d.text(ln,18,y+6.5);d.text(M(i.p),192,y+6.5,{align:'right'});y+=Math.max(10,ln.length*5+5);d.setDrawColor(226,232,240);d.line(14,y,196,y)});
+ y+=6;d.setFontSize(10);d.setTextColor(90,100,115);
+ if(Math.abs(dif)>0.009){d.text('Subtotal',150,y,{align:'right'});d.text(M(sub),192,y,{align:'right'});y+=6;d.text(dif<0?'Desconto':'Adicional',150,y,{align:'right'});d.text((dif<0?'- ':'+ ')+M(Math.abs(dif)),192,y,{align:'right'});y+=5}
+ d.setFillColor(11,15,23);d.roundedRect(112,y,84,14,2,2,'F');d.setTextColor(56,189,248);d.setFont('helvetica','bold');d.setFontSize(10);d.text('TOTAL',118,y+9);
+ d.setTextColor(255);d.setFontSize(15);d.text(M(total||sub),190,y+9.5,{align:'right'});y+=26;
+ // condições
+ d.setTextColor(20,25,35);d.setFontSize(10);const cond=['Formas de pagamento: Pix, dinheiro ou cartão.'];if(c.pix)cond.push('Chave Pix: '+c.pix);cond.push('Orçamento válido até '+df(vd)+'.');
+ const ob=$('aObs').value.trim();if(ob)cond.push('Observações: '+ob);
+ d.setFont('helvetica','bold');d.text('Condições',14,y);y+=6;d.setFont('helvetica','normal');
+ cond.forEach(t=>{const ln=d.splitTextToSize(t,182);d.text(ln,14,y);y+=ln.length*5+1.5});
+ // rodapé
+ d.setFillColor(56,189,248);d.rect(0,282,210,15,'F');d.setTextColor(11,15,23);d.setFont('helvetica','bold');d.setFontSize(10);d.text(c.txt||c.nome,105,291,{align:'center'});
+ const nome=`Orcamento-${nOrc}${cl.nome?'-'+cl.nome.split(' ')[0].normalize('NFD').replace(/[^A-Za-z0-9]/g,''):''}.pdf`;
+ const blob=d.output('blob'),file=new File([blob],nome,{type:'application/pdf'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Orçamento '+c.nome});return}}catch(e){if(e.name==='AbortError')return}
+ const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nome;a.target='_blank';document.body.appendChild(a);a.click();a.remove();
+}
+
 function rCat(){
  $('listaCat').innerHTML=S.catalogo.length?S.catalogo.map((s,i)=>`<div class="row" onclick="formCat(${i})"><div class="ic">🧽</div><div class="mid"><div class="t">${esc(s.nome)}</div></div><div class="r">${R(s.preco)}</div></div>`).join(''):'<div class="empty">Sem serviços cadastrados.</div>';
 }
@@ -288,6 +355,7 @@ function formAtend(id,clienteId){
  <div id="boxForma"><label>Forma</label>${seg('sForma',FORMAS.map(f=>[f,f]),d.forma||'Pix')}</div>
  <label>Observações</label><textarea id="aObs" placeholder="Ex: risco na porta, cliente pediu cheirinho…">${esc(d.obs)}</textarea>
  <button class="btn" onclick="salvaAtend('${a?a.id:''}')">Salvar</button>
+ <button class="btn sec" onclick="gerarOrc()">📄 Enviar orçamento em PDF</button>
  ${a&&a.status==='agendado'?`<button class="btn sec" onclick="concluir('${a.id}')">✅ Marcar como feito e pago</button>`:''}
  ${a&&a.status==='feito'&&!a.pago?`<button class="btn sec" onclick="receber('${a.id}')">💰 Recebi o pagamento</button>`:''}
  ${a?`<button class="btn del" onclick="apaga('atend','${a.id}')">Excluir atendimento</button>`:''}`);
@@ -357,7 +425,7 @@ function importar(e){const f=e.target.files[0];if(!f)return;const r=new FileRead
 function zerar(){pergunta('Apagar TUDO? Não dá pra desfazer.','Apagar tudo',()=>{try{localStorage.removeItem(KEY)}catch(e){}location.reload()})}
 function pergunta(msg,txt,ok){$('dMsg').textContent=msg;$('dOk').textContent=txt;$('dOk').onclick=()=>{$('dlg').classList.remove('on');ok()};$('dlg').classList.add('on')}
 
-render();
+rCfg();render();
 </script>
 </body>
 </html>
