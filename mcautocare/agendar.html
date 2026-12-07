@@ -75,7 +75,7 @@ async function init(){
     L=await rpc('mc_dados_loja');
     const hoje=new Date();hoje.setHours(12,0,0,0);
     for(let i=0;i<21&&dias.length<14;i++){const d=new Date(hoje);d.setDate(d.getDate()+i);if(L.grade?L.grade[d.getDay()]:L.dias.includes(d.getDay()))dias.push(d)}
-    await carregaOcupados();
+    await Promise.all([carregaOcupados(),verificaMeus().catch(()=>{})]);
     dia=dias.find(d=>livres(d).length)||dias[0];
     render();
   }catch(e){$('load').textContent='Não consegui carregar a agenda agora. Tenta de novo em instantes.'}
@@ -98,9 +98,16 @@ function livres(d){
     if(hj)return s>agora.getHours()*60+agora.getMinutes()+30;return true});
 }
 function total(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=+c.preco});const b=L.catalogo.find(c=>isBusca(c.nome));if(b&&$('busca')&&$('busca').checked)t+=+b.preco;return t}
-function meusHTML(){let m=[];try{m=JSON.parse(localStorage.getItem('mc_meus')||'[]')}catch(e){}
-  const hj=ymd(new Date()),f=m.filter(x=>x.d>=hj);if(!f.length)return'';const x=f[f.length-1];
-  return`<a href="pedido.html#${esc(x.t)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#12305a;border:1px solid #418de9;border-radius:14px;padding:13px 14px;color:#e8edf5;text-decoration:none"><span>Você já tem horário em <b>${esc(x.d.split('-').reverse().slice(0,2).join('/'))} às ${esc(x.h)}</b></span><b style="color:#8bbcf5;white-space:nowrap">Ver ›</b></a>`}
+let MEUS=[];
+async function verificaMeus(){let m=[];try{m=JSON.parse(localStorage.getItem('mc_meus')||'[]')}catch(e){}
+  const hj=ymd(new Date());m=m.filter(x=>x&&x.t&&x.d>=hj).slice(0,5);
+  const r=await Promise.all(m.map(x=>rpc('mc_ver_agendamento',{p_token:x.t}).then(v=>v?{...x,st:v.status,passou:v.passou,d:v.data,h:v.hora}:null).catch(()=>({...x,st:'?'}))));
+  const vivos=r.filter(x=>x&&(x.st==='pendente'||x.st==='confirmado'||x.st==='?')&&!x.passou);
+  MEUS=vivos.filter(x=>x.st!=='?').sort((a,b)=>(a.d+a.h).localeCompare(b.d+b.h));
+  try{localStorage.setItem('mc_meus',JSON.stringify(vivos.map(({t,d,h})=>({t,d,h}))))}catch(e){}
+}
+function meusHTML(){if(!MEUS.length)return'';const x=MEUS[0],dt=esc(x.d.split('-').reverse().slice(0,2).join('/')),ok=x.st==='confirmado';
+  return`<a href="pedido.html#${esc(x.t)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:${ok?'#12305a':'#2a1d06'};border:1px solid ${ok?'#418de9':'#a16207'};border-radius:14px;padding:13px 14px;color:#e8edf5;text-decoration:none"><span>${ok?`Você tem horário confirmado em <b>${dt} às ${esc(x.h)}</b>`:`Seu pedido pra <b>${dt} às ${esc(x.h)}</b> tá aguardando confirmação`}</span><b style="color:${ok?'#8bbcf5':'#fbbf24'};white-space:nowrap">Ver ›</b></a>`}
 function render(){
   const svcs=L.catalogo.filter(c=>!isBusca(c.nome)),busca=L.catalogo.find(c=>isBusca(c.nome));
   const lv=dia?livres(dia):[];
