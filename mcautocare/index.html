@@ -11,6 +11,7 @@
 <title>MC AutoCare</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" defer></script>
+<link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-512.png">
 <style>
@@ -528,7 +529,7 @@ async function iniciaOnline(){
  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit',storageKey:'mc_sb_auth'}});
  sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){SESS=s;setTimeout(()=>formSenha(true),300)}});
  try{const {data}=await sb.auth.getSession();SESS=data.session;if(SESS)await viraDono()}catch(e){}
- rOnline();if(DONO)sincroniza();
+ rOnline();if(DONO){sincroniza();ofereceRestaurar()}
 }
 async function viraDono(){const {data,error}=await sb.rpc('mc_virar_dono');DONO=!error&&data===true;return DONO}
 function rOnline(){const e=$('online');if(!e)return;
@@ -545,8 +546,55 @@ function rOnline(){const e=$('online');if(!e)return;
   <label>Horários (separados por vírgula)</label><input id="onHoras" value="${esc(c.onHoras.join(', '))}" onchange="salvaHoras()">
   <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">A tabela de serviços e os horários já agendados aqui vão pro link sozinhos.</div>
   <button class="btn sec" onclick="sincroniza(true)">↻ Atualizar agora</button>
+  <label>☁️ Backup na nuvem</label><div id="bkInfo" style="color:var(--mut);font-size:13px">${bkTxt()}</div>
+  <button class="btn sec" onclick="listaBackups()">Restaurar da nuvem</button>
+  <label>🔔 Notificações neste celular</label><div id="pushBox"></div>
   <button class="btn sec" onclick="formSenha()">🔑 Trocar senha</button>
-  <button class="btn del" onclick="sair()">Desconectar</button>`}
+  <button class="btn del" onclick="sair()">Desconectar</button>`;rPush()}
+function pushOK(){return'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window}
+async function rPush(){const e=$('pushBox');if(!e)return;
+ if(!pushOK()){e.innerHTML='<div style="color:var(--mut);font-size:13px;line-height:1.45">Pra receber aviso de pedido novo, abre o app pelo <b>ícone da tela de início</b> (iPhone com iOS 16.4 ou mais novo). Se já abriu por lá e continua assim, apaga o atalho e adiciona de novo pelo Safari, mas <b>faz o backup antes</b>.</div>';return}
+ let sub=null;try{const r=await navigator.serviceWorker.ready;sub=await r.pushManager.getSubscription()}catch(x){}
+ if(sub&&Notification.permission==='granted'){e.innerHTML=`<div style="color:var(--ok);font-weight:700;font-size:14px">● Ligadas neste celular</div><div class="two"><button class="btn sec" style="margin-top:10px" onclick="testePush()">Enviar teste</button><button class="btn sec" style="margin-top:10px" onclick="desligaPush()">Desligar</button></div>`;return}
+ if(Notification.permission==='denied'){e.innerHTML='<div style="color:var(--mut);font-size:13px;line-height:1.45">As notificações foram bloqueadas. Libera em <b>Ajustes do iPhone → Notificações → MC AutoCare</b> e volta aqui.</div>';return}
+ e.innerHTML='<div style="color:var(--mut);font-size:13px;line-height:1.45">Recebe um aviso na hora quando chegar pedido novo ou alguém desmarcar.</div><button class="btn" onclick="ativaPush()">🔔 Ativar notificações</button>'}
+const VAPID='BGs_5eofmb_l7HgGo4FKceg9H4fLSMPEiyeE2ggXvi422cpdr3d5a5lSuOuw5nct_iSc-UENWppHTC6QgkhH4jg';
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function ativaPush(){
+ let perm;try{perm=await Notification.requestPermission()}catch(x){perm=Notification.permission}
+ if(perm!=='granted'){rPush();return toast('Sem permissão pra notificar',1)}
+ try{const r=await navigator.serviceWorker.ready;let sub=await r.pushManager.getSubscription();if(!sub)sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+  const {error}=await sb.from('mc_push').upsert({endpoint:sub.endpoint,assinatura:sub.toJSON(),aparelho:navigator.userAgent.slice(0,120)});if(error)throw error;
+  toast('Notificações ligadas ✔');rPush();setTimeout(testePush,800)}catch(x){toast('Não deu pra ativar: '+(x.message||x),1)}}
+async function testePush(){const {error}=await sb.rpc('mc_push_teste');toast(error?'Sem conexão agora':'Teste enviado, olha a notificação 👀',!!error)}
+async function desligaPush(){try{const r=await navigator.serviceWorker.ready,sub=await r.pushManager.getSubscription();if(sub){await sb.from('mc_push').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}}catch(x){}toast('Notificações desligadas');rPush()}
+
+/* Backup na nuvem */
+let _bkHash=null,_bkHora=null,_bkT=0;
+try{_bkHora=localStorage.getItem('mc_bk_hora')}catch(x){}
+const totalReg=s=>(s.clientes||[]).length+(s.atend||[]).length+(s.despesas||[]).length;
+function bkTxt(){return _bkHora?'Última cópia: '+_bkHora+'. Uma cópia por dia, guarda 30 dias.':'Ainda sem cópia. Ela é feita sozinha enquanto o app tá aberto.'}
+function hashS(t){let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h+':'+t.length}
+async function backupNuvem(force){if(!DONO)return;
+ const t=JSON.stringify(S),hh=hashS(t);if(!totalReg(S))return;
+ if(!force&&(hh===_bkHash||Date.now()-_bkT<120000))return;
+ const {error}=await sb.from('mc_backup').upsert({dia:hoje(),atualizado_em:new Date().toISOString(),dados:S,resumo:{clientes:S.clientes.length,atend:S.atend.length,despesas:S.despesas.length}});
+ if(error)return;_bkHash=hh;_bkT=Date.now();_bkHora=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ try{localStorage.setItem('mc_bk_hora',_bkHora)}catch(x){}if($('bkInfo'))$('bkInfo').textContent=bkTxt();
+ const lim=new Date();lim.setDate(lim.getDate()-30);sb.from('mc_backup').delete().lt('dia',lim.toISOString().slice(0,10)).then(()=>{})}
+async function listaBackups(){const {data,error}=await sb.from('mc_backup').select('dia,atualizado_em,resumo').order('dia',{ascending:false}).limit(15);
+ if(error)return toast('Sem conexão agora',1);
+ abre(`<h2>Restaurar da nuvem</h2><div style="color:var(--mut);font-size:13.5px;line-height:1.45;margin-bottom:10px">Escolhe a cópia. O que tá no celular agora é trocado por ela, mas fica guardado aqui caso precise voltar.</div>
+ <div class="card">${(data||[]).length?data.map(b=>`<div class="row" onclick="restaura('${b.dia}')"><div class="ic">☁️</div><div class="mid"><div class="t">${new Date(b.atualizado_em).toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div><div class="s">${b.resumo.clientes||0} clientes · ${b.resumo.atend||0} atendimentos · ${b.resumo.despesas||0} despesas</div></div><div class="r" style="color:#8bbcf5">›</div></div>`).join(''):'<div class="empty">Nenhuma cópia ainda.</div>'}</div>
+ <button class="btn sec" onclick="fecha()">Cancelar</button>`)}
+async function restaura(dia){const {data,error}=await sb.from('mc_backup').select('dados,resumo').eq('dia',dia).maybeSingle();if(error||!data)return toast('Não consegui baixar a cópia',1);
+ pergunta(`Restaurar ${data.resumo.clientes||0} clientes e ${data.resumo.atend||0} atendimentos?`,'Restaurar',()=>{
+  try{localStorage.setItem('mcautocare_v1_antes_restaurar',localStorage.getItem(KEY)||'')}catch(x){}
+  try{localStorage.setItem(KEY,JSON.stringify(data.dados))}catch(x){return toast('Não consegui salvar no aparelho',1)}
+  location.reload()})}
+async function ofereceRestaurar(){if(totalReg(S))return;const {data}=await sb.from('mc_backup').select('dia,resumo').order('dia',{ascending:false}).limit(1);
+ if(data&&data[0]&&totalReg({clientes:Array(data[0].resumo.clientes||0),atend:Array(data[0].resumo.atend||0),despesas:Array(data[0].resumo.despesas||0)}))
+  abre(`<h2>Achei seus dados ☁️</h2><div class="card" style="line-height:1.5">Este celular tá vazio, mas tem uma cópia na nuvem com <b>${data[0].resumo.clientes} clientes</b> e <b>${data[0].resumo.atend} atendimentos</b>. Quer trazer de volta?</div><button class="btn" onclick="restaura('${data[0].dia}')">Restaurar agora</button><button class="btn sec" onclick="fecha()">Agora não</button>`)}
 function formSenha(rec){abre(`<h2>${rec?'Criar senha nova':'Trocar senha'}</h2>
  <label>Senha nova (mínimo 6)</label><input type="password" id="ns1" autocomplete="new-password">
  <label>Repete a senha nova</label><input type="password" id="ns2" autocomplete="new-password">
@@ -565,7 +613,7 @@ async function entrar(){const em=$('onEmail').value.trim(),se=$('onSenha').value
  const {data,error}=await sb.auth.signInWithPassword({email:em,password:se});
  if(error)return toast(/confirm/i.test(error.message)?'Confirma o e-mail primeiro (olha a caixa de entrada)':'E-mail ou senha errados',1);
  SESS=data.session;if(!(await viraDono())){await sb.auth.signOut();SESS=null;rOnline();return toast('Essa conta não é a dona da MC',1)}
- rOnline();sincroniza();toast('Agendamento online ligado ✔')}
+ rOnline();sincroniza();ofereceRestaurar();toast('Agendamento online ligado ✔')}
 async function criarConta(){const em=$('onEmail').value.trim(),se=$('onSenha').value;if(!em||se.length<6)return toast('E-mail e senha de 6+ caracteres',1);
  const {data,error}=await sb.auth.signUp({email:em,password:se,options:{emailRedirectTo:SITE}});
  if(error)return toast('Não deu: '+error.message,1);
@@ -591,7 +639,7 @@ async function sincroniza(manual){if(!DONO)return;
     S.avisos.push({id:c.id,txt:`${c.nome.split(' ')[0]} desmarcou ${fmtDia(c.data)} às ${c.hora}`});
     await sb.from('mc_agendamentos').update({visto_dono:true}).eq('id',c.id)}
    save();render()}
-  rPedidos();if(manual)toast('Tudo sincronizado ✔')
+  rPedidos();backupNuvem(manual);if(manual)toast('Tudo sincronizado ✔')
  }catch(e){if(manual)toast('Sem conexão com o servidor agora',1)}}
 function rPedidos(){const e=$('pedidos');if(!e)return;const av=S.avisos||[];if(!PED.length&&!av.length){e.innerHTML='';return}
  e.innerHTML=av.map((v,i)=>`<div class="card" style="display:flex;align-items:center;gap:10px;border-color:#7f1d1d;background:#1c0d0d"><div style="flex:1;font-size:14px">❌ <b>${esc(v.txt)}</b><div style="color:var(--mut);font-size:12.5px;margin-top:2px">O horário já voltou a ficar livre no link.</div></div><button class="chamar ok" onclick="S.avisos.splice(${i},1);save();rPedidos()">OK</button></div>`).join('')+(PED.length?`<h3 style="margin-top:2px">📲 Pedidos pelo link (${PED.length})</h3>`:'')+PED.map(p=>`<div class="card" style="border-color:var(--acc)">
@@ -642,6 +690,7 @@ async function etapaRas(id,i){const a=S.atend.find(x=>x.id===id);
 async function copiaRas(t){try{await navigator.clipboard.writeText(linkRas(t));toast('Link copiado ✔')}catch(e){toast('Não consegui copiar',1)}}
 
 document.addEventListener('DOMContentLoaded',iniciaOnline);
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',()=>{if(DONO)sincroniza()})}
 setInterval(()=>{if(!document.hidden&&DONO)sincroniza()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&DONO)sincroniza()});
 
