@@ -104,7 +104,7 @@ function render(){
   <div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"><h1>Agende sua lavagem</h1><p class="mut">Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.</p></div>
   ${meusHTML()}
   <div class="sec"><span class="lbl">1. Serviço (pode marcar mais de um)</span>
-   ${svcs.length?svcs.map((c,i)=>`<button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}<small style="display:block;color:var(--mut);font-size:12.5px;margin-top:2px">${fmtDur(durC(c))}</small></span><b>${R(c.preco)}</b></button>`).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
+   ${svcs.length?svcs.map((c,i)=>`<button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}${c.desc?`<small style="display:block;color:#b8c2d3;font-size:13px;margin-top:3px;line-height:1.35">${esc(c.desc)}</small>`:''}<small style="display:block;color:var(--mut);font-size:12.5px;margin-top:3px">⏱ ${fmtDur(durC(c))}</small></span><b>${R(c.preco)}</b></button>`).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
   </div>
   <div class="sec"><span class="lbl">2. Dia</span>
    <div class="dias">${dias.map((d,i)=>`<button type="button" class="dia ${dia&&ymd(d)===ymd(dia)?'on':''}" data-d="${i}" ${livres(d).length?'':'disabled style="opacity:.4"'}><small>${d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</small><b>${String(d.getDate()).padStart(2,'0')}</b></button>`).join('')}</div>
