@@ -566,7 +566,8 @@ function agendaSync(){if(!DONO)return;clearTimeout(_sy);_sy=setTimeout(sincroniz
 async function iniciaOnline(){
  if(!window.supabase){rOnline();return}
  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit',storageKey:'mc_sb_auth'}});
- sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){SESS=s;setTimeout(()=>formSenha(true),300)}});
+ sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){SESS=s;setTimeout(()=>formSenha(true),300)}
+  else if(ev==='SIGNED_OUT'&&DONO)sessaoCaiu();else if(s&&(ev==='TOKEN_REFRESHED'||ev==='SIGNED_IN'))SESS=s});
  try{const {data}=await sb.auth.getSession();SESS=data.session;if(SESS)await viraDono()}catch(e){}
  rOnline();if(DONO){sincroniza();ofereceRestaurar()}
 }
@@ -653,14 +654,20 @@ async function esqueci(){const em=($('onEmail')||{}).value;if(!em||!em.includes(
 async function entrar(){const em=$('onEmail').value.trim(),se=$('onSenha').value;if(!em||!se)return toast('Preenche e-mail e senha',1);
  const {data,error}=await sb.auth.signInWithPassword({email:em,password:se});
  if(error)return toast(/confirm/i.test(error.message)?'Confirma o e-mail primeiro (olha a caixa de entrada)':'E-mail ou senha errados',1);
- SESS=data.session;if(!(await viraDono())){await sb.auth.signOut();SESS=null;rOnline();return toast('Essa conta não é a dona da MC',1)}
+ _caiu=false;SESS=data.session;if(!(await viraDono())){await sb.auth.signOut();SESS=null;rOnline();return toast('Essa conta não é a dona da MC',1)}
  rOnline();sincroniza();ofereceRestaurar();toast('Agendamento online ligado ✔')}
 async function criarConta(){const em=$('onEmail').value.trim(),se=$('onSenha').value;if(!em||se.length<6)return toast('E-mail e senha de 6+ caracteres',1);
  const {data,error}=await sb.auth.signUp({email:em,password:se,options:{emailRedirectTo:SITE}});
  if(error)return toast('Não deu: '+error.message,1);
  if(data.session){SESS=data.session;if(await viraDono()){rOnline();sincroniza();return toast('Agendamento online ligado ✔')}}
  abre(`<h2>Quase lá 📬</h2><div class="card" style="line-height:1.5">Mandamos um e-mail de confirmação pra <b>${esc(em)}</b>. Toca no link do e-mail, depois volta aqui no app e toca em <b>Entrar</b>.</div><button class="btn" onclick="fecha()">Beleza</button>`)}
-async function sair(){pergunta('Desconectar o agendamento online deste celular?','Desconectar',async()=>{await sb.auth.signOut();SESS=null;DONO=false;PED=[];rPedidos();rOnline()})}
+async function sair(){pergunta('Desconectar o agendamento online deste celular?','Desconectar',async()=>{DONO=false;try{await sb.auth.signOut({scope:'local'})}catch(x){}SESS=null;PED=[];rPedidos();rOnline()})}
+let _caiu=false;
+function sessaoCaiu(){if(_caiu)return;_caiu=true;SESS=null;DONO=false;PED=[];rPedidos();rOnline();
+ const e=$('online');if(e)e.insertAdjacentHTML('afterbegin','<div style="background:#2a1d06;border:1px solid #a16207;color:#fde68a;border-radius:12px;padding:10px 12px;font-size:13.5px;margin-bottom:6px;line-height:1.4">A conexão com sua conta caiu. Seus dados estão salvos aqui no celular, é só entrar de novo.</div>');
+ toast('Entra de novo em Ajustes → Agendamento online',1)}
+async function confereSessao(){try{const {data}=await sb.auth.getSession();if(!data.session){sessaoCaiu();return false}
+ const u=await sb.auth.getUser();if(u.error&&/session|jwt|token|not found|invalid/i.test(u.error.message)){await sb.auth.signOut({scope:'local'}).catch(()=>{});sessaoCaiu();return false}}catch(x){}return true}
 function togDia(i){const g=S.cfg.onGrade;if(g[i]){if(Object.keys(g).length<2)return toast('Precisa abrir pelo menos um dia',1);delete g[i]}else{const ref=g[1]||Object.values(g)[0]||{abre:'07:30',fecha:'17:30'};g[i]={...ref}}atualizaGrade();save();rOnline()}
 function setGrade(i,k,v){const g=S.cfg.onGrade[i];if(!g||!v)return;const novo={...g,[k]:v};
  if(!geraHoras(novo.abre,novo.fecha,S.cfg.onPasso).length){toast('O horário de fechar tem que ser depois do de abrir',1);return rOnline()}
@@ -685,7 +692,9 @@ async function sincroniza(manual){if(!DONO)return;
     await sb.from('mc_agendamentos').update({visto_dono:true}).eq('id',c.id)}
    save();render()}
   rPedidos();backupNuvem(manual);if(manual)toast('Tudo sincronizado ✔')
- }catch(e){if(manual)toast('Sem conexão com o servidor agora',1)}}
+ }catch(e){const m=String(e&&(e.message||e.code)||''),c=e&&(e.code||e.status);
+  if(c==='PGRST301'||c===401||c==='42501'||/jwt|permission denied|not authorized|no autorizado/i.test(m)){if(!(await confereSessao()))return}
+  if(manual)toast('Sem conexão com o servidor agora',1)}}
 function rPedidos(){const e=$('pedidos');if(!e)return;const av=S.avisos||[];if(!PED.length&&!av.length){e.innerHTML='';return}
  e.innerHTML=av.map((v,i)=>`<div class="card" style="display:flex;align-items:center;gap:10px;border-color:#7f1d1d;background:#1c0d0d"><div style="flex:1;font-size:14px">❌ <b>${esc(v.txt)}</b><div style="color:var(--mut);font-size:12.5px;margin-top:2px">O horário já voltou a ficar livre no link.</div></div><button class="chamar ok" onclick="S.avisos.splice(${i},1);save();rPedidos()">OK</button></div>`).join('')+(PED.length?`<h3 style="margin-top:2px">📲 Pedidos pelo link (${PED.length})</h3>`:'')+PED.map(p=>`<div class="card" style="border-color:var(--acc)">
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="min-width:0"><div style="font-weight:700;font-size:16px">${esc(p.nome)}</div>
