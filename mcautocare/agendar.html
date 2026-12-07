@@ -61,7 +61,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const $=id=>document.getElementById(id);
-let L,ocup=new Set(),sel=new Set(),dia=null,hora=null,dias=[];
+let L,ocup=[],sel=new Set(),dia=null,hora=null,dias=[];
 const isBusca=n=>/^busca/i.test(n);
 
 async function init(){
@@ -76,12 +76,18 @@ async function init(){
 }
 async function carregaOcupados(){
   if(!dias.length)return;
-  const o=await rpc('mc_horarios_ocupados',{d1:ymd(dias[0]),d2:ymd(dias[dias.length-1])});
-  ocup=new Set(o.map(x=>x.data+'|'+x.hora));
+  ocup=await rpc('mc_ocupacao',{d1:ymd(dias[0]),d2:ymd(dias[dias.length-1])});
 }
+const minH=h=>{const[a,b]=String(h).split(':').map(Number);return a*60+(b||0)};
+const hhmm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const durC=c=>c.dur!=null?+c.dur:(isBusca(c.nome)?0:60);
+const fmtDur=m=>m<60?m+' min':Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):'');
+function durSel(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=durC(c)});return sel.size?Math.max(30,t):60}
 function livres(d){
-  const agora=new Date(),hj=ymd(d)===ymd(agora);
-  return L.horas.filter(h=>{if(ocup.has(ymd(d)+'|'+h))return false;if(hj){const[H,M]=h.split(':').map(Number);return H*60+M>agora.getHours()*60+agora.getMinutes()+30}return true});
+  const agora=new Date(),hj=ymd(d)===ymd(agora),D=durSel(),fim=Math.max(...L.horas.map(minH))+60;
+  const oc=ocup.filter(o=>o.data===ymd(d)).map(o=>[minH(o.hora),minH(o.hora)+(+o.dur||60)]);
+  return L.horas.filter(h=>{const s=minH(h),e=s+D;if(e>fim)return false;if(oc.some(([a,b])=>s<b&&a<e))return false;
+    if(hj)return s>agora.getHours()*60+agora.getMinutes()+30;return true});
 }
 function total(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=+c.preco});const b=L.catalogo.find(c=>isBusca(c.nome));if(b&&$('busca')&&$('busca').checked)t+=+b.preco;return t}
 function meusHTML(){let m=[];try{m=JSON.parse(localStorage.getItem('mc_meus')||'[]')}catch(e){}
@@ -96,14 +102,14 @@ function render(){
   <div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"><h1>Agende sua lavagem</h1><p class="mut">Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.</p></div>
   ${meusHTML()}
   <div class="sec"><span class="lbl">1. Serviço (pode marcar mais de um)</span>
-   ${svcs.length?svcs.map((c,i)=>`<button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}</span><b>${R(c.preco)}</b></button>`).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
+   ${svcs.length?svcs.map((c,i)=>`<button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}<small style="display:block;color:var(--mut);font-size:12.5px;margin-top:2px">${fmtDur(durC(c))}</small></span><b>${R(c.preco)}</b></button>`).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
   </div>
   <div class="sec"><span class="lbl">2. Dia</span>
    <div class="dias">${dias.map((d,i)=>`<button type="button" class="dia ${dia&&ymd(d)===ymd(dia)?'on':''}" data-d="${i}" ${livres(d).length?'':'disabled style="opacity:.4"'}><small>${d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</small><b>${String(d.getDate()).padStart(2,'0')}</b></button>`).join('')}</div>
   </div>
   <div class="sec"><span class="lbl">3. Horário${dia?' · '+esc(dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})):''}</span>
    <div class="horas">${L.horas.map(h=>`<button type="button" class="hora ${h===hora?'on':''}" data-h="${esc(h)}" ${lv.includes(h)?'':'disabled'}>${esc(h)}</button>`).join('')}</div>
-   <span class="mut" style="font-size:12px">Horários riscados já estão ocupados</span>
+   <span class="mut" style="font-size:12px">${sel.size?`Duração: <b style="color:var(--txt)">${fmtDur(durSel())}</b>${hora?` · termina por volta das <b style="color:var(--txt)">${hhmm(minH(hora)+durSel())}</b>`:''}. `:''}Horários riscados estão ocupados ou não dão tempo pro serviço.</span>
   </div>
   <div class="sec"><span class="lbl">4. Seus dados</span>
    <label class="f">Nome<input type="text" id="fNome" autocomplete="name" maxlength="80" value="${esc(v.nome)}"></label>

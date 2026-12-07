@@ -258,7 +258,7 @@ function render(){
  if(view==='inicio'){rInicio();rRadar()}if(view==='atend')rAtend();if(view==='cli')rClientes();if(view==='desp')rDesp();if(view==='mais'){rCat();rCfg()}
 }
 function linhaAt(a){const c=cli(a.clienteId);
- const st=a.status==='cancelado'?`<span class="pill" style="background:var(--card2);color:var(--mut)">Desmarcado ${fmtD(a.data)}${a.hora?' '+a.hora:''}</span>`:a.status==='agendado'?`<span class="pill p-ag">Agendado ${fmtD(a.data)}${a.hora?' '+a.hora:''}</span>`:a.pago?`<span class="pill p-ok">Pago · ${esc(a.forma)}</span>`:`<span class="pill p-pend">A receber</span>`;
+ const st=a.status==='cancelado'?`<span class="pill" style="background:var(--card2);color:var(--mut)">Desmarcado ${fmtD(a.data)}${a.hora?' '+a.hora:''}</span>`:a.status==='agendado'?`<span class="pill p-ag">Agendado ${fmtD(a.data)}${a.hora?' '+a.hora+'–'+hhmm(minH(a.hora)+durDe(a.servicos)):''}</span>`:a.pago?`<span class="pill p-ok">Pago · ${esc(a.forma)}</span>`:`<span class="pill p-pend">A receber</span>`;
  return`<div class="row" onclick="formAtend('${a.id}')"><div class="ic">🚗</div><div class="mid"><div class="t">${esc(c?c.nome:'Cliente avulso')}</div><div class="s">${esc(a.servicos.join(', '))}${a.veiculo?' · '+esc(a.veiculo):''}</div>${st}</div><div class="r">${R(a.valor)}<div class="s" style="font-weight:400">${fmtD(a.data)}</div></div></div>`}
 
 function rInicio(){
@@ -363,8 +363,14 @@ async function gerarOrc(){
  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nome;a.target='_blank';document.body.appendChild(a);a.click();a.remove();
 }
 
+const ehBusca=n=>/^busca/i.test(n||'');
+const durItem=s=>s.dur!=null&&s.dur!==''?+s.dur:(ehBusca(s.nome)?0:60);
+const fmtDur=m=>m<=0?'não ocupa agenda':m<60?m+' min':Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):'');
+function durDe(svs){let t=0;(svs||[]).forEach(n=>{const c=S.catalogo.find(x=>x.nome===n);t+=c?durItem(c):(ehBusca(n)?0:60)});return Math.max(30,t)}
+const minH=h=>{const[a,b]=String(h).split(':').map(Number);return a*60+(b||0)};
+const hhmm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 function rCat(){
- $('listaCat').innerHTML=S.catalogo.length?S.catalogo.map((s,i)=>`<div class="row" onclick="formCat(${i})"><div class="ic">🧽</div><div class="mid"><div class="t">${esc(s.nome)}</div></div><div class="r">${R(s.preco)}</div></div>`).join(''):'<div class="empty">Sem serviços cadastrados.</div>';
+ $('listaCat').innerHTML=S.catalogo.length?S.catalogo.map((s,i)=>`<div class="row" onclick="formCat(${i})"><div class="ic">🧽</div><div class="mid"><div class="t">${esc(s.nome)}</div><div class="s">⏱ ${fmtDur(durItem(s))}</div></div><div class="r">${R(s.preco)}</div></div>`).join(''):'<div class="empty">Sem serviços cadastrados.</div>';
 }
 
 /* SHEET */
@@ -411,7 +417,11 @@ function salvaAtend(id){
  const o={clienteId:cid,veiculo:$('aVeic').value.trim(),servicos:sv.length?sv:['Serviço'],valor:num($('aVal').value),data:$('aData').value||hoje(),hora:$('aHora').value,status:$('sStatus').dataset.v,pago:$('sPago').dataset.v==='1',forma:$('sForma').dataset.v,obs:$('aObs').value.trim()};
  if(o.status==='agendado')o.pago=false;
  if(id){const ant=S.atend.find(x=>x.id===id);if(ant.pedidoId&&DONO&&(ant.data!==o.data||ant.hora!==o.hora))sb.from('mc_agendamentos').update({data:o.data,hora:o.hora}).eq('id',ant.pedidoId).then(()=>{});Object.assign(ant,o)}else S.atend.push({id:uid(),...o});
- save();fecha();render();toast('Salvo ✔')}
+ save();fecha();render();
+ if(o.status==='agendado'&&o.hora){const i0=minH(o.hora),f0=i0+durDe(o.servicos),me=id||S.atend[S.atend.length-1].id;
+  const bate=S.atend.find(x=>x.id!==me&&x.status==='agendado'&&x.data===o.data&&x.hora&&minH(x.hora)<f0&&i0<minH(x.hora)+durDe(x.servicos));
+  if(bate){const cb=cli(bate.clienteId);return toast(`Salvo, mas bate com ${cb?cb.nome.split(' ')[0]:'outro'} às ${bate.hora}`,1)}}
+ toast('Salvo ✔')}
 function concluir(id){const a=S.atend.find(x=>x.id===id);a.status='feito';a.pago=true;a.forma=a.forma||'Pix';save();fecha();render();toast('Bora que é dinheiro 💰')}
 function receber(id){const a=S.atend.find(x=>x.id===id);a.pago=true;save();fecha();render();toast('Recebido 💰')}
 
@@ -450,12 +460,15 @@ function salvaDesp(id){const o={desc:$('dDesc').value.trim(),cat:$('dCat').value
  if(id)Object.assign(S.despesas.find(d=>d.id===id),o);else S.despesas.push({id:uid(),...o});save();fecha();render();toast('Despesa salva ✔')}
 
 /* CATÁLOGO */
-function formCat(i){const s=typeof i==='number'?S.catalogo[i]:{nome:'',preco:''};
+const DURS=[0,15,30,45,60,90,120,150,180,240,300,360,480];
+function formCat(i){const s=typeof i==='number'?S.catalogo[i]:{nome:'',preco:''},dv=typeof i==='number'?durItem(s):60;
  abre(`<h2>${typeof i==='number'?'Editar':'Novo'} serviço</h2>
  <label>Nome</label><input id="sNome" value="${esc(s.nome)}"><label>Preço padrão (R$)</label><input id="sPreco" inputmode="decimal" value="${s.preco}">
+ <label>Quanto tempo leva</label><select id="sDur">${(DURS.includes(dv)?DURS:[...DURS,dv].sort((a,b)=>a-b)).map(m=>`<option value="${m}" ${m===dv?'selected':''}>${m===0?'Não ocupa a agenda (ex: busca e entrega)':fmtDur(m)}</option>`).join('')}</select>
+ <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">O link de agendamento bloqueia esse tempo todo. Ex: 2h às 10:00 ocupa 10:00 e 11:00.</div>
  <button class="btn" onclick="salvaCat(${typeof i==='number'?i:-1})">Salvar</button>
  ${typeof i==='number'?`<button class="btn del" onclick="S.catalogo.splice(${i},1);save();fecha();render()">Excluir</button>`:''}`)}
-function salvaCat(i){const o={nome:$('sNome').value.trim(),preco:num($('sPreco').value)};if(!o.nome)return;if(i>=0)S.catalogo[i]=o;else S.catalogo.push(o);save();fecha();render();toast('Tabela atualizada ✔')}
+function salvaCat(i){const o={nome:$('sNome').value.trim(),preco:num($('sPreco').value),dur:parseInt($('sDur').value)||0};if(!o.nome)return;if(i>=0)S.catalogo[i]=o;else S.catalogo.push(o);save();fecha();render();toast('Tabela atualizada ✔')}
 
 function apaga(col,id){pergunta('Excluir mesmo?','Excluir',()=>{const ax=col==='atend'&&S.atend.find(x=>x.id===id);if(ax&&ax.pedidoId&&ax.status==='agendado'&&DONO)sb.from('mc_agendamentos').update({status:'cancelado',cancelado_por:'dono',cancelado_em:new Date().toISOString(),visto_dono:true}).eq('id',ax.pedidoId).then(()=>{});S[col]=S[col].filter(x=>x.id!==id);if(col==='clientes')S.atend.forEach(a=>{if(a.clienteId===id)a.clienteId=''});save();fecha();render()})}
 
@@ -637,9 +650,9 @@ async function compartilhaLink(){const t='Agende sua lavagem na MC 🚗✨ '+LIN
  try{await navigator.clipboard.writeText(LINK_AG);toast('Link copiado ✔')}catch(e){toast('Segura no link pra copiar',1)}}
 async function sincroniza(manual){if(!DONO)return;
  try{const c=S.cfg,h=hoje();
-  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0})),dias:c.onDias,horas:c.onHoras,atualizado_em:new Date().toISOString()}).eq('id',1);
+  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x)})),dias:c.onDias,horas:c.onHoras,atualizado_em:new Date().toISOString()}).eq('id',1);
   if(r1.error)throw r1.error;
-  const occ=[...new Map(S.atend.filter(a=>a.status==='agendado'&&a.data>=h&&a.hora).map(a=>[a.data+a.hora,{data:a.data,hora:a.hora}])).values()];
+  const occ=[...new Map(S.atend.filter(a=>a.status==='agendado'&&a.data>=h&&a.hora).map(a=>[a.data+a.hora,{data:a.data,hora:a.hora,dur:durDe(a.servicos)}])).values()];
   await sb.from('mc_ocupados').delete().gte('data',h);if(occ.length)await sb.from('mc_ocupados').insert(occ);
   const {data,error}=await sb.from('mc_agendamentos').select('*').eq('status','pendente').order('data').order('hora');if(error)throw error;
   PED=data||[];
