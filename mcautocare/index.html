@@ -84,6 +84,15 @@ textarea{min-height:70px;resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .wa{display:inline-flex;align-items:center;gap:6px;background:#14532d;color:#86efac;border-radius:10px;padding:8px 12px;font-weight:600;font-size:13.5px;text-decoration:none}
 .dlg{z-index:30;align-items:center;justify-content:center;padding:24px}.dlg .box{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;width:100%;max-width:340px}.dlg p{font-size:16px;font-weight:600;text-align:center}
+.radar{background:linear-gradient(135deg,#123a73,#0f1218);border-color:#1d3b66}
+.radar .tag{font-size:12px;font-weight:700;color:#8bbcf5}.radar .hd{font-size:17px;font-weight:800;margin:4px 0 2px;line-height:1.25}.radar .sb{font-size:13px;color:#c7d6ea;line-height:1.4}
+.wx{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:10px}
+.wx div{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;border-radius:11px;font-size:11px;color:var(--mut)}
+.wx b{color:var(--txt);font-size:13px}.wx i{font-style:normal;font-size:19px}.wx .ch{background:#1e3a8a}.wx .id{background:#14532d}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--mut);margin:8px 2px 0}.leg span{display:flex;align-items:center;gap:6px}.leg em{width:10px;height:10px;border-radius:3px;display:inline-block}
+.bolha{background:#10301f;border:1px solid #1f4d33;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:14px;line-height:1.45;color:#dcfce7;margin-top:6px}
+.chamar{background:#14532d;color:#86efac;border:none;border-radius:10px;padding:9px 13px;font-weight:700;font-size:13.5px;text-decoration:none;white-space:nowrap}
+.chamar.ok{background:var(--card2);color:var(--mut)}
 .toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ok);color:#022c22;padding:10px 18px;border-radius:99px;font-weight:700;z-index:40;display:none}
 </style>
 </head>
@@ -95,6 +104,7 @@ textarea{min-height:70px;resize:vertical}
 <main>
 <!-- INÍCIO -->
 <section class="view on" id="v-inicio">
+  <div class="card radar" id="radar" onclick="abreRadar()"></div>
   <div class="month"><button onclick="mudaMes(-1)">‹</button><b id="mesLbl"></b><button onclick="mudaMes(1)">›</button></div>
   <div class="card hero kpi"><div class="l">Lucro do mês</div><div class="v" id="kLucro"></div><div class="s" id="kLucroSub" style="color:#c7d2fe;font-size:12.5px;margin-top:4px"></div></div>
   <div class="grid2">
@@ -143,6 +153,16 @@ textarea{min-height:70px;resize:vertical}
   <h3>Tabela de serviços</h3>
   <div class="card" id="listaCat"></div>
   <button class="btn sec" onclick="formCat()">+ Novo serviço na tabela</button>
+  <h3>Radar do tempo</h3>
+  <div class="card">
+   <label style="margin-top:0">Cidade</label>
+   <div style="display:flex;gap:8px"><input id="cfCid" placeholder="Ex: Sertãozinho"><button class="btn sec" style="margin:0;width:auto;padding:0 16px" onclick="buscaCidade()">Buscar</button></div>
+   <div id="cidAtual" style="color:var(--mut);font-size:12.5px;margin:6px 2px 0"></div>
+   <button class="btn sec" onclick="usarLocal()">📍 Usar minha localização</button>
+   <label>Chamar clientes sem lavar há quantos dias?</label><input id="cfSum" inputmode="numeric" onchange="salvaCfg()">
+   <label>Mensagem do WhatsApp</label><textarea id="cfMsg" onchange="salvaCfg()"></textarea>
+   <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">Use {nome}, {carro} e {clima} que o app troca sozinho.</div>
+  </div>
   <h3>Dados do orçamento (PDF)</h3>
   <div class="card">
    <label style="margin-top:0">Logo</label>
@@ -189,7 +209,8 @@ if(!S)S={clientes:[],atend:[],despesas:[],catalogo:[
  {nome:'Lavagem simples',preco:50},{nome:'Lavagem completa',preco:80},{nome:'Lavagem detalhada',preco:150},
  {nome:'Higienização interna',preco:250},{nome:'Cera / Proteção',preco:120},{nome:'Vitrificação',preco:600},
  {nome:'Lavagem de motor',preco:60},{nome:'Busca e entrega',preco:20}]};
-S.cfg=Object.assign({nome:'MC Lavagem Automotiva',tel:'',end:'',pix:'',validade:7,txt:'Obrigado pela preferência! Seu carro em boas mãos.',logo:'',numOrc:0},S.cfg||{});
+S.cfg=Object.assign({nome:'MC Lavagem Automotiva',tel:'',end:'',pix:'',validade:7,txt:'Obrigado pela preferência! Seu carro em boas mãos.',logo:'',numOrc:0,lat:null,lon:null,cidade:'',diasSumido:15,msgRadar:'Fala {nome}! Aqui é da MC Lavagem Automotiva. {clima} Bora deixar {carro} brilhando? Tenho horário essa semana!'},S.cfg||{});
+S.contatos=S.contatos||{};
 let S0;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Não consegui salvar no aparelho',1)}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -221,7 +242,7 @@ function ultimaVisita(cid){const l=S.atend.filter(a=>a.clienteId===cid&&a.status
 /* RENDER */
 function render(){
  document.querySelectorAll('#mesLbl,.mesLbl2').forEach(e=>e.textContent=nomeMes(mes));
- if(view==='inicio')rInicio();if(view==='atend')rAtend();if(view==='cli')rClientes();if(view==='desp')rDesp();if(view==='mais'){rCat();rCfg()}
+ if(view==='inicio'){rInicio();rRadar()}if(view==='atend')rAtend();if(view==='cli')rClientes();if(view==='desp')rDesp();if(view==='mais'){rCat();rCfg()}
 }
 function linhaAt(a){const c=cli(a.clienteId);
  const st=a.status==='agendado'?`<span class="pill p-ag">Agendado ${fmtD(a.data)}${a.hora?' '+a.hora:''}</span>`:a.pago?`<span class="pill p-ok">Pago · ${esc(a.forma)}</span>`:`<span class="pill p-pend">A receber</span>`;
@@ -279,9 +300,9 @@ function rDesp(){
  $('listaDesp').innerHTML=l.length?l.map(d=>`<div class="row" onclick="formDesp('${d.id}')"><div class="ic">🧾</div><div class="mid"><div class="t">${esc(d.desc||d.cat)}</div><div class="s">${esc(d.cat)} · ${fmtD(d.data)}</div></div><div class="r neg">-${R(d.valor)}</div></div>`).join(''):'<div class="empty">Nenhuma despesa neste mês.</div>';
 }
 
-function rCfg(){const c=S.cfg;$('cfNome').value=c.nome;$('cfTel').value=c.tel;$('cfEnd').value=c.end;$('cfPix').value=c.pix;$('cfVal').value=c.validade;$('cfTxt').value=c.txt;
+function rCfg(){const c=S.cfg;$('cfNome').value=c.nome;$('cfTel').value=c.tel;$('cfEnd').value=c.end;$('cfPix').value=c.pix;$('cfVal').value=c.validade;$('cfTxt').value=c.txt;$('cfSum').value=c.diasSumido;$('cfMsg').value=c.msgRadar;$('cidAtual').textContent=c.cidade?'Radar ligado em: '+c.cidade:'Radar desligado: escolha a cidade';
  const lg=c.logo||LOGO;$('cfgLogo').src=lg;$('hLogo').src=lg;$('rstLogo').style.display=c.logo?'block':'none'}
-function salvaCfg(){Object.assign(S.cfg,{nome:$('cfNome').value.trim()||'MC Lavagem Automotiva',tel:$('cfTel').value.trim(),end:$('cfEnd').value.trim(),pix:$('cfPix').value.trim(),validade:parseInt($('cfVal').value)||7,txt:$('cfTxt').value.trim()});save();toast('Dados salvos ✔')}
+function salvaCfg(){Object.assign(S.cfg,{nome:$('cfNome').value.trim()||'MC Lavagem Automotiva',tel:$('cfTel').value.trim(),end:$('cfEnd').value.trim(),pix:$('cfPix').value.trim(),validade:parseInt($('cfVal').value)||7,txt:$('cfTxt').value.trim(),diasSumido:parseInt($('cfSum').value)||15,msgRadar:$('cfMsg').value.trim()||S.cfg.msgRadar});save();toast('Dados salvos ✔')}
 function carregaLogo(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const m=300,k=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);S.cfg.logo=cv.toDataURL('image/jpeg',.9);save();rCfg();toast('Logo salva ✔')};im.src=r.result};r.readAsDataURL(f);e.target.value=''}
 
 /* ORÇAMENTO PDF */
@@ -427,7 +448,65 @@ function importar(e){const f=e.target.files[0];if(!f)return;const r=new FileRead
 function zerar(){pergunta('Apagar TUDO? Não dá pra desfazer.','Apagar tudo',()=>{try{localStorage.removeItem(KEY)}catch(e){}location.reload()})}
 function pergunta(msg,txt,ok){$('dMsg').textContent=msg;$('dOk').textContent=txt;$('dOk').onclick=()=>{$('dlg').classList.remove('on');ok()};$('dlg').classList.add('on')}
 
-rCfg();render();
+/* RADAR DO TEMPO */
+let WX=null;
+const ICO=c=>c>=95?'⛈️':c>=61?'🌧️':c>=51?'🌦️':c>=45?'🌫️':c>=3?'☁️':c>=1?'⛅':'☀️';
+const sem=t=>new Date(t+'T12:00').toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','');
+const semL=t=>new Date(t+'T12:00').toLocaleDateString('pt-BR',{weekday:'long'}).replace('-feira','');
+const junta=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' e '+a[a.length-1];
+async function carregaTempo(force){
+ const c=S.cfg;if(c.lat==null){WX=null;rRadar();return}
+ try{const k=JSON.parse(localStorage.getItem('mc_wx')||'null');if(!force&&k&&k.lat===c.lat&&k.lon===c.lon&&Date.now()-k.t<3*3600e3){WX=k.d;rRadar();return}}catch(e){}
+ try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&daily=weathercode,temperature_2m_max,precipitation_sum,precipitation_probability_max&timezone=auto&forecast_days=7`);
+  const j=await r.json(),D=j.daily;WX=D.time.map((t,i)=>({t,cod:D.weathercode[i],max:Math.round(D.temperature_2m_max[i]),mm:D.precipitation_sum[i]||0,p:D.precipitation_probability_max[i]||0}));
+  try{localStorage.setItem('mc_wx',JSON.stringify({t:Date.now(),lat:c.lat,lon:c.lon,d:WX}))}catch(e){}
+ }catch(e){WX='erro'}
+ rRadar();if(force)toast('Previsão atualizada ✔')}
+function analisa(){
+ const d=WX.map(x=>({...x,chuva:x.mm>=2||x.p>=60||x.cod>=61}));
+ d.forEach((x,i)=>{x.ideal=!x.chuva&&d.slice(Math.max(0,i-2),i).some(y=>y.chuva)});
+ const id=d.filter(x=>x.ideal),ch=d.filter(x=>x.chuva);let hd,sb,clima;
+ if(id.length){const ref=d.slice(0,d.indexOf(id[0])).filter(x=>x.chuva).pop()||ch[0];
+  hd=`Sol ${junta(id.slice(0,3).map(x=>semL(x.t)))} depois da chuva de ${semL(ref.t)}`;sb='Depois da chuva todo mundo quer lavar o carro. Hora de chamar a galera!';
+  clima=`Vai chover ${semL(ref.t)} e depois abre sol.`}
+ else if(!ch.length){hd='Semana sem chuva à vista';sb='Ótima pra lavagem completa, cera e vitrificação.';clima='A semana vai ser de sol.'}
+ else{hd=`Chuva prevista ${junta(ch.slice(0,3).map(x=>semL(x.t)))}`;sb='Bom momento pra oferecer higienização interna.';clima='Com essa chuva, que tal uma higienização interna?'}
+ return{d,hd,sb,clima}}
+function paraChamar(){
+ const lim=new Date();lim.setDate(lim.getDate()-(S.cfg.diasSumido||15));const ls=lim.toISOString().slice(0,10);
+ const futuros=new Set(S.atend.filter(a=>a.status==='agendado'&&a.data>=hoje()).map(a=>a.clienteId));
+ return S.clientes.map(c=>({c,u:ultimaVisita(c.id)})).filter(x=>x.c.tel&&x.u&&x.u<ls&&!futuros.has(x.c.id)).sort((a,b)=>a.u.localeCompare(b.u))}
+const diasDesde=s=>Math.round((new Date(hoje()+'T12:00')-new Date(s+'T12:00'))/864e5);
+function msgPara(c,clima){const carro=(c.veiculos||'').split(/[;\n]/)[0].replace(/[·|].*$/,'').trim();
+ return S.cfg.msgRadar.replace(/\{nome\}/g,c.nome.split(' ')[0]).replace(/\{carro\}/g,carro?'a '+carro:'seu carro').replace(/\{clima\}/g,clima)}
+function stripHTML(d){return`<div class="wx">${d.map(x=>`<div class="${x.chuva?'ch':x.ideal?'id':''}">${sem(x.t)}<i>${ICO(x.cod)}</i><b>${x.max}°</b></div>`).join('')}</div>`}
+const LEG='<div class="leg"><span><em style="background:#1e3a8a"></em>Chuva</span><span><em style="background:#14532d"></em>Dia ideal pra lavar</span></div>';
+function rRadar(){const e=$('radar');if(!e)return;
+ if(S.cfg.lat==null){e.innerHTML='<div class="tag">🌦️ Radar do tempo</div><div class="sb" style="margin-top:4px">Escolhe a cidade em Ajustes e o app avisa quando é a hora certa de chamar os clientes.</div>';return}
+ if(!WX){e.innerHTML='<div class="tag">Radar do tempo</div><div class="sb">Carregando previsão…</div>';return}
+ if(WX==='erro'){e.innerHTML='<div class="tag">Radar do tempo</div><div class="sb">Sem internet pra buscar a previsão agora.</div>';return}
+ const a=analisa(),n=paraChamar().filter(x=>S.contatos[x.c.id]!==hoje()).length;
+ e.innerHTML=`<div class="tag">Radar do tempo · ${esc(S.cfg.cidade.split(',')[0])}</div><div class="hd">${esc(a.hd)}</div>${stripHTML(a.d)}<div class="sb" style="margin-top:10px;display:flex;justify-content:space-between"><span>${n?n+' cliente'+(n>1?'s':'')+' pra chamar':'Ninguém sumido por enquanto 👌'}</span><b style="color:#8bbcf5">Abrir ›</b></div>`}
+function abreRadar(){
+ if(S.cfg.lat==null){document.querySelector('nav button[data-v=mais]').click();setTimeout(()=>$('cfCid').focus(),300);return}
+ if(!WX||WX==='erro')return carregaTempo(true);
+ const a=analisa(),l=paraChamar();
+ abre(`<h2>Radar do tempo</h2>
+ <div class="card radar"><div class="tag">Oportunidade da semana</div><div class="hd" style="font-size:20px">${esc(a.hd)}</div><div class="sb">${esc(a.sb)}</div></div>
+ <div class="card" style="padding:8px">${stripHTML(a.d)}</div>${LEG}
+ <h3>${l.length} cliente${l.length===1?'':'s'} sem lavar há ${S.cfg.diasSumido}+ dias</h3>
+ <div class="card">${l.length?l.map(({c,u})=>{const ok=S.contatos[c.id]===hoje();return`<div class="row"><div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc((c.veiculos||'').split(/[;\n]/)[0]||'Sem veículo')} · há ${diasDesde(u)} dias</div></div><a class="chamar ${ok?'ok':''}" href="${waLink(c.tel,msgPara(c,a.clima))}" target="_blank" onclick="marcaContato('${c.id}',this)">${ok?'Chamado ✓':'Chamar'}</a></div>`}).join(''):'<div class="empty">Todo mundo em dia 👌</div>'}</div>
+ ${l.length?`<label>Mensagem que vai (exemplo com ${esc(l[0].c.nome.split(' ')[0])})</label><div class="bolha">${esc(msgPara(l[0].c,a.clima))}</div>`:''}
+ <button class="btn sec" onclick="carregaTempo(true)">↻ Atualizar previsão</button>`)}
+function marcaContato(id,el){S.contatos[id]=hoje();save();el.classList.add('ok');el.textContent='Chamado ✓';rRadar()}
+async function buscaCidade(){const q=$('cfCid').value.trim();if(!q)return toast('Digita a cidade',1);
+ try{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&countryCode=BR&name='+encodeURIComponent(q));const j=await r.json();
+  if(!j.results||!j.results.length)return toast('Não achei essa cidade',1);const g=j.results[0];
+  Object.assign(S.cfg,{lat:g.latitude,lon:g.longitude,cidade:g.name+(g.admin1?', '+g.admin1:'')});save();rCfg();carregaTempo(true)}catch(e){toast('Sem internet agora',1)}}
+function usarLocal(){if(!navigator.geolocation)return toast('Seu aparelho não liberou a localização',1);
+ navigator.geolocation.getCurrentPosition(p=>{Object.assign(S.cfg,{lat:+p.coords.latitude.toFixed(3),lon:+p.coords.longitude.toFixed(3),cidade:'Minha localização'});save();rCfg();carregaTempo(true)},()=>toast('Não consegui pegar a localização',1))}
+
+rCfg();render();carregaTempo();
 </script>
 </body>
 </html>
