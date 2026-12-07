@@ -516,7 +516,7 @@ function usarLocal(){if(!navigator.geolocation)return toast('Seu aparelho não l
 const SB_URL='https://hfaduhtmjpsqjjfumrdf.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmYWR1aHRtanBzcWpqZnVtcmRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjA2ODUsImV4cCI6MjExMjE5NjY4NX0.E6nzbpIk0Ykw4uolSbO43xZ0E95w87m4OYtGo0nx-2w';
 const SITE=location.origin.includes('github.io')?location.origin+location.pathname.replace(/[^/]*$/,''):'https://tiagopricilianoo.github.io/mcautocare/';
-const LINK_AG=SITE+'agendar.html';
+const LINK_AG=SITE.includes('tiagopricilianoo.github.io/mcautocare/')?'https://tiagopricilianoo.github.io/mc/':SITE+'agendar.html';
 let sb=null,SESS=null,DONO=false,PED=[],_sy=null;
 const SEMD=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const agora=()=>new Date().toTimeString().slice(0,5);
