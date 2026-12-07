@@ -42,7 +42,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const $=id=>document.getElementById(id);
 const token=decodeURIComponent(location.hash.slice(1)||'');
-const TOPO='<div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"></div>';
+const TOPO='<a href="agendar.html" style="color:#8bbcf5;font-weight:700;text-decoration:none;align-self:flex-start;padding:6px 0;min-height:44px;display:flex;align-items:center">‹ Voltar</a><div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"></div>';
 const ST={pendente:['Aguardando confirmação','#451a03','#fbbf24'],confirmado:['Confirmado','#14532d','#86efac'],cancelado:['Desmarcado','#1c0d0d','#fca5a5'],recusado:['Não confirmado','#1c0d0d','#fca5a5']};
 let A=null,L=null,perg=false;
 const quando=a=>new Date(a.data+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' às '+a.hora;

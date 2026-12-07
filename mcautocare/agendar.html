@@ -144,7 +144,8 @@ function sucesso(nome,valor,tk){
   <h1>Pedido enviado!</h1><p class="mut">A MC vai confirmar seu horário pelo WhatsApp em instantes.</p>
   <div class="resumo"><b>${esc([...sel].join(' + '))}</b><br>${esc(quando)}<br>Valor: <b>${R(valor)}</b></div>
   ${n?`<a class="btn wa" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a MC no WhatsApp</a>`:''}
-  ${tk?`<a class="btn" style="background:#171b24;color:#e8edf5;border:1px solid #242a37" href="pedido.html#${esc(tk)}">Ver ou desmarcar meu agendamento</a><p class="mut" style="font-size:12.5px">Esse link também vai junto na confirmação pelo WhatsApp.</p>`:''}</div>`;
+  ${tk?`<a class="btn" style="background:#171b24;color:#e8edf5;border:1px solid #242a37" href="pedido.html#${esc(tk)}">Ver ou desmarcar meu agendamento</a><p class="mut" style="font-size:12.5px">Esse link também vai junto na confirmação pelo WhatsApp.</p>`:''}
+  <a href="./" style="color:#8bbcf5;font-weight:700;text-decoration:none;padding:12px">‹ Voltar ao início</a></div>`;
   window.scrollTo(0,0);
 }
 init();

@@ -67,7 +67,11 @@ nav button.on{color:var(--acc)}nav button.on span{filter:none}
 /* sheet */
 .ov{position:fixed;inset:0;background:#000a;z-index:20;display:none;align-items:flex-end}
 .ov.on{display:flex}
-.sheet{background:var(--card);width:100%;max-height:92vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));animation:up .22s ease}
+.sheet{background:var(--card);width:100%;max-height:calc(100vh - env(safe-area-inset-top) - 16px);max-height:calc(100dvh - env(safe-area-inset-top) - 16px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:0 18px calc(22px + env(safe-area-inset-bottom));animation:up .22s ease}
+.shead{position:sticky;top:0;z-index:2;background:var(--card);margin:0 -18px 6px;padding:8px 10px 8px;display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.voltar{background:none;border:none;color:#8bbcf5;font-size:16px;font-weight:700;padding:8px 8px;min-height:44px;min-width:44px;font-family:inherit;display:flex;align-items:center;gap:4px}
+.shead .grab{position:absolute;left:50%;top:6px;transform:translateX(-50%);margin:0}
+body.travado{overflow:hidden}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 .grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 12px}
 .sheet h2{margin-top:0}
@@ -361,8 +365,10 @@ function rCat(){
 }
 
 /* SHEET */
-function abre(h){$('sheet').innerHTML='<div class="grab"></div>'+h;$('ov').classList.add('on')}
-function fecha(){$('ov').classList.remove('on')}
+function abre(h){const s=$('sheet');s.innerHTML='<div class="shead" id="shead"><span class="grab"></span><button type="button" class="voltar" onclick="fecha()" aria-label="Voltar">‹ Voltar</button></div>'+h;s.scrollTop=0;$('ov').classList.add('on');document.body.classList.add('travado');
+ let y0=null;const hd=$('shead');hd.addEventListener('touchstart',e=>{y0=e.touches[0].clientY},{passive:true});hd.addEventListener('touchend',e=>{if(y0!=null&&e.changedTouches[0].clientY-y0>70)fecha();y0=null},{passive:true})}
+function fecha(){$('ov').classList.remove('on');document.body.classList.remove('travado')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('dlg').classList.contains('on'))$('dlg').classList.remove('on');else fecha()}});
 function seg(id,opts,val){return`<div class="seg" id="${id}" data-v="${esc(val)}">${opts.map(([k,l])=>`<button type="button" class="${k===val?'on':''}" onclick="this.parentNode.dataset.v='${k}';[...this.parentNode.children].forEach(b=>b.classList.toggle('on',b===this));segChange('${id}')">${l}</button>`).join('')}</div>`}
 function segChange(id){if(id==='sStatus'||id==='sPago'){const f=$('sStatus').dataset.v==='feito';$('boxPago').style.display=f?'block':'none';$('boxForma').style.display=f&&$('sPago').dataset.v==='1'?'block':'none'}}
 const waLink=(tel,msg)=>{let n=String(tel).replace(/\D/g,'');if(n.length<=11)n='55'+n;return`https://wa.me/${n}${msg?'?text='+encodeURIComponent(msg):''}`};
