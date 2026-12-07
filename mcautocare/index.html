@@ -525,7 +525,8 @@ const fmtDia=s=>new Date(s+'T12:00').toLocaleDateString('pt-BR',{weekday:'short'
 function agendaSync(){if(!DONO)return;clearTimeout(_sy);_sy=setTimeout(sincroniza,2500)}
 async function iniciaOnline(){
  if(!window.supabase){rOnline();return}
- sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'mc_sb_auth'}});
+ sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit',storageKey:'mc_sb_auth'}});
+ sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){SESS=s;setTimeout(()=>formSenha(true),300)}});
  try{const {data}=await sb.auth.getSession();SESS=data.session;if(SESS)await viraDono()}catch(e){}
  rOnline();if(DONO)sincroniza();
 }
@@ -535,7 +536,8 @@ function rOnline(){const e=$('online');if(!e)return;
  if(!SESS||!DONO){e.innerHTML=`<div style="color:var(--mut);font-size:13.5px;line-height:1.5">Ativa pra receber pedidos de horário pelo link e mandar o acompanhamento da lavagem pro cliente. Crie a conta uma vez só, neste celular.</div>
   <label>E-mail</label><input id="onEmail" type="email" autocomplete="username" inputmode="email">
   <label>Senha (mínimo 6)</label><input id="onSenha" type="password" autocomplete="current-password">
-  <div class="two"><button class="btn" onclick="entrar()">Entrar</button><button class="btn sec" style="margin-top:18px" onclick="criarConta()">Criar conta</button></div>`;return}
+  <div class="two"><button class="btn" onclick="entrar()">Entrar</button><button class="btn sec" style="margin-top:18px" onclick="criarConta()">Criar conta</button></div>
+  <button class="btn del" style="margin-top:4px;color:#8bbcf5" onclick="esqueci()">Esqueci a senha</button>`;return}
  const c=S.cfg;
  e.innerHTML=`<div style="color:var(--ok);font-weight:700;font-size:14px">● Ligado</div><div style="color:var(--mut);font-size:12.5px;margin-top:2px">${esc(SESS.user.email)}</div>
   <label>Link pra colocar na bio do Insta</label><div style="display:flex;gap:8px"><input value="${LINK_AG}" readonly onclick="this.select()"><button class="btn sec" style="margin:0;width:auto;padding:0 14px" onclick="compartilhaLink()">Enviar</button></div>
@@ -543,7 +545,22 @@ function rOnline(){const e=$('online');if(!e)return;
   <label>Horários (separados por vírgula)</label><input id="onHoras" value="${esc(c.onHoras.join(', '))}" onchange="salvaHoras()">
   <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">A tabela de serviços e os horários já agendados aqui vão pro link sozinhos.</div>
   <button class="btn sec" onclick="sincroniza(true)">↻ Atualizar agora</button>
+  <button class="btn sec" onclick="formSenha()">🔑 Trocar senha</button>
   <button class="btn del" onclick="sair()">Desconectar</button>`}
+function formSenha(rec){abre(`<h2>${rec?'Criar senha nova':'Trocar senha'}</h2>
+ <label>Senha nova (mínimo 6)</label><input type="password" id="ns1" autocomplete="new-password">
+ <label>Repete a senha nova</label><input type="password" id="ns2" autocomplete="new-password">
+ <button class="btn" onclick="trocaSenha(${rec?1:0})">Salvar senha</button><button class="btn sec" onclick="fecha()">Cancelar</button>`)}
+async function trocaSenha(rec){const a=$('ns1').value,b=$('ns2').value;
+ if(a.length<6)return toast('A senha precisa de 6+ caracteres',1);if(a!==b)return toast('As senhas não batem',1);
+ const {error}=await sb.auth.updateUser({password:a});if(error)return toast(/same|different/i.test(error.message)?'Use uma senha diferente da atual':'Não deu: '+error.message,1);
+ fecha();toast('Senha trocada ✔');
+ if(rec){try{history.replaceState(null,'',location.pathname)}catch(e){}
+  abre(`<h2>Pronto 🔑</h2><div class="card" style="line-height:1.5">Senha nova salva! Se essa tela abriu no Safari, pode fechar e voltar pro app da tela de início. Lá é só entrar com a senha nova.</div><button class="btn" onclick="fecha()">Beleza</button>`)}}
+async function esqueci(){const em=($('onEmail')||{}).value;if(!em||!em.includes('@'))return toast('Coloca seu e-mail no campo primeiro',1);
+ const {error}=await sb.auth.resetPasswordForEmail(em.trim(),{redirectTo:SITE});
+ if(error)return toast(/rate|seconds/i.test(error.message)?'Espera um minutinho e tenta de novo':'Não deu: '+error.message,1);
+ abre(`<h2>Confere o e-mail 📬</h2><div class="card" style="line-height:1.5">Mandamos um link pra <b>${esc(em.trim())}</b>. Toca nele, cria a senha nova na tela que abrir e depois volta aqui pra entrar.</div><button class="btn" onclick="fecha()">Beleza</button>`)}
 async function entrar(){const em=$('onEmail').value.trim(),se=$('onSenha').value;if(!em||!se)return toast('Preenche e-mail e senha',1);
  const {data,error}=await sb.auth.signInWithPassword({email:em,password:se});
  if(error)return toast(/confirm/i.test(error.message)?'Confirma o e-mail primeiro (olha a caixa de entrada)':'E-mail ou senha errados',1);
