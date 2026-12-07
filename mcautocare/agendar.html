@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Agende sua lavagem · MC Lavagem Automotiva</title>
+<meta property="og:title" content="Agende sua lavagem na MC">
+<meta property="og:description" content="Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.">
+<meta property="og:image" content="https://tiagopricilianoo.github.io/mcautocare/logo.jpg">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#000;--card:#0f1218;--card2:#171b24;--line:#242a37;--txt:#e8edf5;--mut:#8a96ab;--acc:#418de9}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-size:15px;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:480px;margin:0 auto;padding:18px 16px 36px;display:flex;flex-direction:column;gap:18px}
+.top{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.top img{height:92px}
+h1{font-size:25px;letter-spacing:-.4px}
+.mut{color:var(--mut);font-size:14px;line-height:1.45}
+.sec{display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:13px;font-weight:700;color:#8bbcf5}
+.svc{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--txt);font:inherit;text-align:left;width:100%;cursor:pointer;min-height:52px}
+.svc b{white-space:nowrap}.svc.on{background:#12305a;border-color:var(--acc)}
+.dias{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.dia{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--txt);font:inherit;cursor:pointer}
+.dia small{font-size:11px;font-weight:600;color:var(--mut)}.dia b{font-size:18px}
+.dia.on{background:var(--acc);border-color:var(--acc);color:#04101f}.dia.on small{color:#04101f}
+.horas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.hora{padding:12px 0;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--txt);font:inherit;font-weight:600;cursor:pointer;min-height:44px}
+.hora:disabled{color:#4b5466;text-decoration:line-through;cursor:default}
+.hora.on{background:var(--acc);border-color:var(--acc);color:#04101f}
+label.f{font-size:12.5px;color:var(--mut);font-weight:600;display:flex;flex-direction:column;gap:6px}
+input[type=text],input[type=tel],textarea{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:12px;font-size:16px;font-family:inherit}
+textarea{min-height:64px;resize:vertical}
+.chk{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:14px;cursor:pointer;min-height:48px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.btn{border:none;border-radius:14px;padding:16px;font-size:16px;font-weight:800;background:var(--acc);color:#04101f;font-family:inherit;cursor:pointer;min-height:54px;width:100%;text-align:center;text-decoration:none;display:block}
+.btn:disabled{opacity:.45}
+.wa{background:#22c55e;color:#052e16}
+.err{background:#3b1212;border:1px solid #7f1d1d;color:#fecaca;border-radius:12px;padding:12px 14px;font-size:14px;display:none}
+.ok{text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center;padding-top:10px}
+.ok .ic{width:72px;height:72px;border-radius:50%;background:#14532d;display:grid;place-items:center}
+.resumo{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;width:100%;text-align:left;line-height:1.6;font-size:14.5px}
+.load{color:var(--mut);text-align:center;padding:40px 0}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #8bbcf5;outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"><h1>Agende sua lavagem</h1><p class="mut">Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.</p></div>
+  <div class="load" id="load">Carregando horários…</div>
+</main>
+<script>
+{
+const SB='https://hfaduhtmjpsqjjfumrdf.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmYWR1aHRtanBzcWpqZnVtcmRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjA2ODUsImV4cCI6MjExMjE5NjY4NX0.E6nzbpIk0Ykw4uolSbO43xZ0E95w87m4OYtGo0nx-2w';
+const rpc=async(fn,body)=>{const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||'Não deu certo, tenta de novo');return j};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const $=id=>document.getElementById(id);
+let L,ocup=new Set(),sel=new Set(),dia=null,hora=null,dias=[];
+const isBusca=n=>/^busca/i.test(n);
+
+async function init(){
+  try{
+    L=await rpc('mc_dados_loja');
+    const hoje=new Date();hoje.setHours(12,0,0,0);
+    for(let i=0;i<21&&dias.length<14;i++){const d=new Date(hoje);d.setDate(d.getDate()+i);if(L.dias.includes(d.getDay()))dias.push(d)}
+    await carregaOcupados();
+    dia=dias.find(d=>livres(d).length)||dias[0];
+    render();
+  }catch(e){$('load').textContent='Não consegui carregar a agenda agora. Tenta de novo em instantes.'}
+}
+async function carregaOcupados(){
+  if(!dias.length)return;
+  const o=await rpc('mc_horarios_ocupados',{d1:ymd(dias[0]),d2:ymd(dias[dias.length-1])});
+  ocup=new Set(o.map(x=>x.data+'|'+x.hora));
+}
+function livres(d){
+  const agora=new Date(),hj=ymd(d)===ymd(agora);
+  return L.horas.filter(h=>{if(ocup.has(ymd(d)+'|'+h))return false;if(hj){const[H,M]=h.split(':').map(Number);return H*60+M>agora.getHours()*60+agora.getMinutes()+30}return true});
+}
+function total(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=+c.preco});const b=L.catalogo.find(c=>isBusca(c.nome));if(b&&$('busca')&&$('busca').checked)t+=+b.preco;return t}
+function render(){
+  const svcs=L.catalogo.filter(c=>!isBusca(c.nome)),busca=L.catalogo.find(c=>isBusca(c.nome));
+  const lv=dia?livres(dia):[];
+  if(hora&&!lv.includes(hora))hora=null;
+  const v={nome:$('fNome')?$('fNome').value:'',tel:$('fTel')?$('fTel').value:'',obs:$('fObs')?$('fObs').value:'',busca:$('busca')?$('busca').checked:false};
+  $('app').innerHTML=`
+  <div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"><h1>Agende sua lavagem</h1><p class="mut">Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.</p></div>
+  <div class="sec"><span class="lbl">1. Serviço (pode marcar mais de um)</span>
+   ${svcs.length?svcs.map((c,i)=>`<button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}</span><b>${R(c.preco)}</b></button>`).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
+  </div>
+  <div class="sec"><span class="lbl">2. Dia</span>
+   <div class="dias">${dias.map((d,i)=>`<button type="button" class="dia ${dia&&ymd(d)===ymd(dia)?'on':''}" data-d="${i}" ${livres(d).length?'':'disabled style="opacity:.4"'}><small>${d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</small><b>${String(d.getDate()).padStart(2,'0')}</b></button>`).join('')}</div>
+  </div>
+  <div class="sec"><span class="lbl">3. Horário${dia?' · '+esc(dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})):''}</span>
+   <div class="horas">${L.horas.map(h=>`<button type="button" class="hora ${h===hora?'on':''}" data-h="${esc(h)}" ${lv.includes(h)?'':'disabled'}>${esc(h)}</button>`).join('')}</div>
+   <span class="mut" style="font-size:12px">Horários riscados já estão ocupados</span>
+  </div>
+  <div class="sec"><span class="lbl">4. Seus dados</span>
+   <label class="f">Nome<input type="text" id="fNome" autocomplete="name" maxlength="80" value="${esc(v.nome)}"></label>
+   <label class="f">WhatsApp<input type="tel" id="fTel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="(16) 99999-9999" value="${esc(v.tel)}"></label>
+   ${busca?`<label class="chk"><input type="checkbox" id="busca" ${v.busca?'checked':''}><span>Quero busca e entrega <span style="color:var(--mut)">(+ ${R(busca.preco)})</span></span></label>`:''}
+   <label class="f">Observação (opcional)<textarea id="fObs" maxlength="300" placeholder="Ex: carro, endereço pra busca, alguma mancha…">${esc(v.obs)}</textarea></label>
+  </div>
+  <div class="err" id="err" role="alert"></div>
+  <button class="btn" id="enviar" type="button">Confirmar agendamento${sel.size?' · '+R(total()):''}</button>
+  <p class="mut" style="text-align:center;font-size:12.5px">A MC confirma seu horário pelo WhatsApp.</p>`;
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const n=svcs[+b.dataset.s].nome;sel.has(n)?sel.delete(n):sel.add(n);render()});
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{dia=dias[+b.dataset.d];hora=null;render()});
+  document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{hora=b.dataset.h;render()});
+  if($('busca'))$('busca').onchange=()=>{$('enviar').textContent='Confirmar agendamento'+(sel.size?' · '+R(total()):'')};
+  $('enviar').onclick=enviar;
+}
+function erro(t){const e=$('err');e.textContent=t;e.style.display='block';e.scrollIntoView({behavior:'smooth',block:'center'})}
+async function enviar(){
+  const nome=$('fNome').value.trim(),tel=$('fTel').value.trim(),dig=tel.replace(/\D/g,'');
+  if(!sel.size)return erro('Escolhe pelo menos um serviço.');
+  if(!dia||!hora)return erro('Escolhe o dia e o horário.');
+  if(nome.length<2)return erro('Coloca seu nome.');
+  if(dig.length<10)return erro('Coloca seu WhatsApp com DDD.');
+  const b=$('enviar');b.disabled=true;b.textContent='Enviando…';
+  try{
+    const r=await rpc('mc_criar_agendamento',{p_data:ymd(dia),p_hora:hora,p_servicos:[...sel],p_nome:nome,p_tel:tel,p_busca:$('busca')?$('busca').checked:false,p_obs:$('fObs').value.trim()});
+    sucesso(nome,r.valor);
+  }catch(e){b.disabled=false;b.textContent='Confirmar agendamento';await carregaOcupados().catch(()=>{});render();erro(e.message)}
+}
+function sucesso(nome,valor){
+  const quando=dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' às '+hora;
+  let n=String(L.tel||'').replace(/\D/g,'');if(n&&n.length<=11)n='55'+n;
+  const msg=`Oi! Sou ${nome.split(' ')[0]}, acabei de pedir um horário pelo site: ${[...sel].join(', ')} na ${quando}.`;
+  $('app').innerHTML=`<div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"></div>
+  <div class="ok"><div class="ic"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
+  <h1>Pedido enviado!</h1><p class="mut">A MC vai confirmar seu horário pelo WhatsApp em instantes.</p>
+  <div class="resumo"><b>${esc([...sel].join(' + '))}</b><br>${esc(quando)}<br>Valor: <b>${R(valor)}</b></div>
+  ${n?`<a class="btn wa" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a MC no WhatsApp</a>`:''}</div>`;
+  window.scrollTo(0,0);
+}
+init();
+}
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#000000">
 <title>MC AutoCare</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" defer></script>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-512.png">
 <style>
@@ -104,6 +105,7 @@ textarea{min-height:70px;resize:vertical}
 <main>
 <!-- INÍCIO -->
 <section class="view on" id="v-inicio">
+  <div id="pedidos"></div>
   <div class="card radar" id="radar" onclick="abreRadar()"></div>
   <div class="month"><button onclick="mudaMes(-1)">‹</button><b id="mesLbl"></b><button onclick="mudaMes(1)">›</button></div>
   <div class="card hero kpi"><div class="l">Lucro do mês</div><div class="v" id="kLucro"></div><div class="s" id="kLucroSub" style="color:#c7d2fe;font-size:12.5px;margin-top:4px"></div></div>
@@ -153,6 +155,8 @@ textarea{min-height:70px;resize:vertical}
   <h3>Tabela de serviços</h3>
   <div class="card" id="listaCat"></div>
   <button class="btn sec" onclick="formCat()">+ Novo serviço na tabela</button>
+  <h3>Agendamento online</h3>
+  <div class="card" id="online"></div>
   <h3>Radar do tempo</h3>
   <div class="card">
    <label style="margin-top:0">Cidade</label>
@@ -211,7 +215,8 @@ if(!S)S={clientes:[],atend:[],despesas:[],catalogo:[
  {nome:'Lavagem de motor',preco:60},{nome:'Busca e entrega',preco:20}]};
 S.cfg=Object.assign({nome:'MC Lavagem Automotiva',tel:'',end:'',pix:'',validade:7,txt:'Obrigado pela preferência! Seu carro em boas mãos.',logo:'',numOrc:0,lat:null,lon:null,cidade:'',diasSumido:15,msgRadar:'Fala {nome}! Aqui é da MC Lavagem Automotiva. {clima} Bora deixar {carro} brilhando? Tenho horário essa semana!'},S.cfg||{});
 S.contatos=S.contatos||{};
-let S0;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Não consegui salvar no aparelho',1)}};
+if(!S.cfg.onDias)S.cfg.onDias=[1,2,3,4,5,6];if(!S.cfg.onHoras)S.cfg.onHoras=['08:00','09:00','10:00','11:00','13:00','14:00','15:00','16:00'];
+let S0;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Não consegui salvar no aparelho',1)}agendaSync()};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const hoje=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
@@ -379,6 +384,7 @@ function formAtend(id,clienteId){
  <label>Observações</label><textarea id="aObs" placeholder="Ex: risco na porta, cliente pediu cheirinho…">${esc(d.obs)}</textarea>
  <button class="btn" onclick="salvaAtend('${a?a.id:''}')">Salvar</button>
  <button class="btn sec" onclick="gerarOrc()">📄 Enviar orçamento em PDF</button>
+ ${a?`<label>📍 Acompanhamento do cliente</label><div class="card" id="rasBox" style="margin:0">${rasHTML(a)}</div>`:''}
  ${a&&a.status==='agendado'?`<button class="btn sec" onclick="concluir('${a.id}')">✅ Marcar como feito e pago</button>`:''}
  ${a&&a.status==='feito'&&!a.pago?`<button class="btn sec" onclick="receber('${a.id}')">💰 Recebi o pagamento</button>`:''}
  ${a?`<button class="btn del" onclick="apaga('atend','${a.id}')">Excluir atendimento</button>`:''}`);
@@ -505,6 +511,114 @@ async function buscaCidade(){const q=$('cfCid').value.trim();if(!q)return toast(
   Object.assign(S.cfg,{lat:g.latitude,lon:g.longitude,cidade:g.name+(g.admin1?', '+g.admin1:'')});save();rCfg();carregaTempo(true)}catch(e){toast('Sem internet agora',1)}}
 function usarLocal(){if(!navigator.geolocation)return toast('Seu aparelho não liberou a localização',1);
  navigator.geolocation.getCurrentPosition(p=>{Object.assign(S.cfg,{lat:+p.coords.latitude.toFixed(3),lon:+p.coords.longitude.toFixed(3),cidade:'Minha localização'});save();rCfg();carregaTempo(true)},()=>toast('Não consegui pegar a localização',1))}
+
+/* ONLINE: agendamento pelo link + acompanhamento (Supabase) */
+const SB_URL='https://hfaduhtmjpsqjjfumrdf.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmYWR1aHRtanBzcWpqZnVtcmRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjA2ODUsImV4cCI6MjExMjE5NjY4NX0.E6nzbpIk0Ykw4uolSbO43xZ0E95w87m4OYtGo0nx-2w';
+const SITE=location.origin.includes('github.io')?location.origin+location.pathname.replace(/[^/]*$/,''):'https://tiagopricilianoo.github.io/mcautocare/';
+const LINK_AG=SITE+'agendar.html';
+let sb=null,SESS=null,DONO=false,PED=[],_sy=null;
+const SEMD=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const agora=()=>new Date().toTimeString().slice(0,5);
+const fmtDia=s=>new Date(s+'T12:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'}).replace('.','');
+function agendaSync(){if(!DONO)return;clearTimeout(_sy);_sy=setTimeout(sincroniza,2500)}
+async function iniciaOnline(){
+ if(!window.supabase){rOnline();return}
+ sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'mc_sb_auth'}});
+ try{const {data}=await sb.auth.getSession();SESS=data.session;if(SESS)await viraDono()}catch(e){}
+ rOnline();if(DONO)sincroniza();
+}
+async function viraDono(){const {data,error}=await sb.rpc('mc_virar_dono');DONO=!error&&data===true;return DONO}
+function rOnline(){const e=$('online');if(!e)return;
+ if(!sb){e.innerHTML='<div style="color:var(--mut);font-size:13.5px">Sem internet pra conectar agora.</div>';return}
+ if(!SESS||!DONO){e.innerHTML=`<div style="color:var(--mut);font-size:13.5px;line-height:1.5">Ativa pra receber pedidos de horário pelo link e mandar o acompanhamento da lavagem pro cliente. Crie a conta uma vez só, neste celular.</div>
+  <label>E-mail</label><input id="onEmail" type="email" autocomplete="username" inputmode="email">
+  <label>Senha (mínimo 6)</label><input id="onSenha" type="password" autocomplete="current-password">
+  <div class="two"><button class="btn" onclick="entrar()">Entrar</button><button class="btn sec" style="margin-top:18px" onclick="criarConta()">Criar conta</button></div>`;return}
+ const c=S.cfg;
+ e.innerHTML=`<div style="color:var(--ok);font-weight:700;font-size:14px">● Ligado</div><div style="color:var(--mut);font-size:12.5px;margin-top:2px">${esc(SESS.user.email)}</div>
+  <label>Link pra colocar na bio do Insta</label><div style="display:flex;gap:8px"><input value="${LINK_AG}" readonly onclick="this.select()"><button class="btn sec" style="margin:0;width:auto;padding:0 14px" onclick="compartilhaLink()">Enviar</button></div>
+  <label>Dias que atende</label><div class="svcs">${SEMD.map((d,i)=>`<button type="button" class="${c.onDias.includes(i)?'on':''}" onclick="togDia(${i})">${d}</button>`).join('')}</div>
+  <label>Horários (separados por vírgula)</label><input id="onHoras" value="${esc(c.onHoras.join(', '))}" onchange="salvaHoras()">
+  <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">A tabela de serviços e os horários já agendados aqui vão pro link sozinhos.</div>
+  <button class="btn sec" onclick="sincroniza(true)">↻ Atualizar agora</button>
+  <button class="btn del" onclick="sair()">Desconectar</button>`}
+async function entrar(){const em=$('onEmail').value.trim(),se=$('onSenha').value;if(!em||!se)return toast('Preenche e-mail e senha',1);
+ const {data,error}=await sb.auth.signInWithPassword({email:em,password:se});
+ if(error)return toast(/confirm/i.test(error.message)?'Confirma o e-mail primeiro (olha a caixa de entrada)':'E-mail ou senha errados',1);
+ SESS=data.session;if(!(await viraDono())){await sb.auth.signOut();SESS=null;rOnline();return toast('Essa conta não é a dona da MC',1)}
+ rOnline();sincroniza();toast('Agendamento online ligado ✔')}
+async function criarConta(){const em=$('onEmail').value.trim(),se=$('onSenha').value;if(!em||se.length<6)return toast('E-mail e senha de 6+ caracteres',1);
+ const {data,error}=await sb.auth.signUp({email:em,password:se,options:{emailRedirectTo:SITE}});
+ if(error)return toast('Não deu: '+error.message,1);
+ if(data.session){SESS=data.session;if(await viraDono()){rOnline();sincroniza();return toast('Agendamento online ligado ✔')}}
+ abre(`<h2>Quase lá 📬</h2><div class="card" style="line-height:1.5">Mandamos um e-mail de confirmação pra <b>${esc(em)}</b>. Toca no link do e-mail, depois volta aqui no app e toca em <b>Entrar</b>.</div><button class="btn" onclick="fecha()">Beleza</button>`)}
+async function sair(){pergunta('Desconectar o agendamento online deste celular?','Desconectar',async()=>{await sb.auth.signOut();SESS=null;DONO=false;PED=[];rPedidos();rOnline()})}
+function togDia(i){const d=S.cfg.onDias;S.cfg.onDias=d.includes(i)?d.filter(x=>x!==i):[...d,i].sort();save();rOnline()}
+function salvaHoras(){const v=$('onHoras').value.split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\d{1,2})(?:[:h](\d{2}))?$/);return m?String(Math.min(23,+m[1])).padStart(2,'0')+':'+(m[2]||'00'):null}).filter(Boolean);
+ if(!v.length)return toast('Coloca pelo menos um horário',1);S.cfg.onHoras=[...new Set(v)].sort();save();rOnline();toast('Horários salvos ✔')}
+async function compartilhaLink(){const t='Agende sua lavagem na MC 🚗✨ '+LINK_AG;try{if(navigator.share){await navigator.share({title:'Agende na MC',text:t,url:LINK_AG});return}}catch(e){if(e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(LINK_AG);toast('Link copiado ✔')}catch(e){toast('Segura no link pra copiar',1)}}
+async function sincroniza(manual){if(!DONO)return;
+ try{const c=S.cfg,h=hoje();
+  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0})),dias:c.onDias,horas:c.onHoras,atualizado_em:new Date().toISOString()}).eq('id',1);
+  if(r1.error)throw r1.error;
+  const occ=[...new Map(S.atend.filter(a=>a.status==='agendado'&&a.data>=h&&a.hora).map(a=>[a.data+a.hora,{data:a.data,hora:a.hora}])).values()];
+  await sb.from('mc_ocupados').delete().gte('data',h);if(occ.length)await sb.from('mc_ocupados').insert(occ);
+  const {data,error}=await sb.from('mc_agendamentos').select('*').eq('status','pendente').order('data').order('hora');if(error)throw error;
+  PED=data||[];rPedidos();if(manual)toast('Tudo sincronizado ✔')
+ }catch(e){if(manual)toast('Sem conexão com o servidor agora',1)}}
+function rPedidos(){const e=$('pedidos');if(!e)return;if(!PED.length){e.innerHTML='';return}
+ e.innerHTML=`<h3 style="margin-top:2px">📲 Pedidos pelo link (${PED.length})</h3>`+PED.map(p=>`<div class="card" style="border-color:var(--acc)">
+  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="min-width:0"><div style="font-weight:700;font-size:16px">${esc(p.nome)}</div>
+  <div style="color:var(--mut);font-size:13px;margin-top:2px">${esc((p.servicos||[]).join(' + '))}${p.busca?' + busca e entrega':''}</div>
+  <div style="color:#8bbcf5;font-weight:700;font-size:13.5px;margin-top:3px">${fmtDia(p.data)} às ${esc(p.hora)}</div>
+  ${p.obs?`<div style="color:var(--mut);font-size:12.5px;margin-top:4px">“${esc(p.obs)}”</div>`:''}</div><b style="white-space:nowrap">${R(p.valor)}</b></div>
+  <div class="two"><button class="btn" style="margin-top:12px;padding:12px" onclick="confirmaPed('${p.id}')">Confirmar</button><button class="btn sec" style="margin-top:12px;padding:12px" onclick="recusaPed('${p.id}')">Recusar</button></div></div>`).join('')}
+const ultDig=t=>String(t||'').replace(/\D/g,'').slice(-9);
+async function confirmaPed(id){const p=PED.find(x=>x.id===id);if(!p)return;
+ const {error}=await sb.from('mc_agendamentos').update({status:'confirmado',importado:true}).eq('id',id);if(error)return toast('Sem conexão, tenta de novo',1);
+ let c=S.clientes.find(x=>x.tel&&ultDig(x.tel)===ultDig(p.tel));
+ if(!c){c={id:uid(),nome:p.nome,tel:p.tel,veiculos:'',obs:''};S.clientes.push(c)}
+ const svs=[...(p.servicos||[])];if(p.busca){const b=S.catalogo.find(x=>/^busca/i.test(x.nome));svs.push(b?b.nome:'Busca e entrega')}
+ S.atend.push({id:uid(),clienteId:c.id,veiculo:(c.veiculos||'').split(/[;\n]/)[0].trim(),servicos:svs,valor:+p.valor||0,data:p.data,hora:p.hora,status:'agendado',pago:false,forma:'Pix',obs:p.obs?'Pedido online: '+p.obs:'Pedido online',pedidoId:id});
+ save();PED=PED.filter(x=>x.id!==id);render();rPedidos();
+ const msg=`Fala ${p.nome.split(' ')[0]}! Seu horário na MC tá confirmado: ${fmtDia(p.data)} às ${p.hora} (${svs.join(' + ')}). Te espero! 🚗✨`;
+ abre(`<h2>Confirmado ✔</h2><div class="card" style="line-height:1.5">Já tá na agenda de <b>${fmtDia(p.data)} às ${esc(p.hora)}</b>. Avisa o cliente:</div><a class="btn" style="display:block;text-align:center;text-decoration:none;background:#22c55e;color:#052e16" href="${waLink(p.tel,msg)}" target="_blank" onclick="fecha()">Avisar no WhatsApp</a><button class="btn sec" onclick="fecha()">Depois</button>`)}
+function recusaPed(id){const p=PED.find(x=>x.id===id);if(!p)return;
+ pergunta(`Recusar o pedido de ${p.nome}?`,'Recusar',async()=>{const {error}=await sb.from('mc_agendamentos').update({status:'recusado',importado:true}).eq('id',id);if(error)return toast('Sem conexão, tenta de novo',1);
+  PED=PED.filter(x=>x.id!==id);rPedidos();
+  const msg=`Oi ${p.nome.split(' ')[0]}! Aqui é da MC. Infelizmente ${fmtDia(p.data)} às ${p.hora} não vai dar. Quer que eu veja outro horário pra você?`;
+  abre(`<h2>Pedido recusado</h2><div class="card">Que tal oferecer outro horário?</div><a class="btn" style="display:block;text-align:center;text-decoration:none;background:#22c55e;color:#052e16" href="${waLink(p.tel,msg)}" target="_blank" onclick="fecha()">Chamar no WhatsApp</a><button class="btn sec" onclick="fecha()">Fechar</button>`)})}
+
+/* Acompanhamento da lavagem */
+const ETP=['Recebido','Lavando','Secando','Pronto'];
+const linkRas=t=>SITE+'status.html#'+t;
+function rasHTML(a){
+ if(!DONO)return'<div style="color:var(--mut);font-size:13.5px;line-height:1.45">Liga o <b>Agendamento online</b> em Ajustes pra mandar pro cliente um link que mostra em que etapa tá o carro.</div>';
+ const c=cli(a.clienteId);
+ if(!a.token)return`<div style="color:var(--mut);font-size:13.5px;line-height:1.45;margin-bottom:4px">O cliente recebe um link e vê o carro passando por Recebido → Lavando → Secando → Pronto.</div>
+  <label>Previsão de entrega (opcional)</label><input type="time" id="rasPrev"><button class="btn" onclick="criaRas('${a.id}')">📍 Criar link de acompanhamento</button>`;
+ const e=a.etapa||0,msg=(c?`Fala ${c.nome.split(' ')[0]}! `:'')+`Acompanha a lavagem do seu carro aqui: ${linkRas(a.token)}`;
+ return`<div style="color:var(--mut);font-size:12.5px;margin-bottom:8px">Toca na etapa pra atualizar o cliente:</div>
+  <div class="two">${ETP.map((n,i)=>`<button type="button" class="btn ${i===e?'':'sec'}" style="margin:0;padding:12px;${i<e?'color:#8bbcf5':''}" onclick="etapaRas('${a.id}',${i})">${i<e?'✓ ':''}${n}</button>`).join('')}</div>
+  ${c&&c.tel?`<a class="wa" style="margin-top:12px;display:flex;justify-content:center" href="${waLink(c.tel,e===3?`Fala ${c.nome.split(' ')[0]}! Seu carro tá pronto e brilhando ✨ Pode vir buscar! ${linkRas(a.token)}`:msg)}" target="_blank">💬 ${e===3?'Avisar que tá pronto':'Enviar link no WhatsApp'}</a>`:`<button class="btn sec" onclick="copiaRas('${a.token}')">Copiar link</button>`}`}
+async function criaRas(id){const a=S.atend.find(x=>x.id===id),c=cli(a.clienteId);
+ const tk=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>(b%36).toString(36)).join('')+Date.now().toString(36).slice(-4);
+ const {error}=await sb.from('mc_rastreios').insert({token:tk,cliente:c?c.nome.split(' ')[0]:'',carro:a.veiculo||(c&&c.veiculos||'').split(/[;\n]/)[0]||'',servicos:a.servicos.join(' + '),etapa:0,previsao:($('rasPrev')||{}).value||'',horarios:{0:agora()}});
+ if(error)return toast('Sem conexão, tenta de novo',1);
+ a.token=tk;a.etapa=0;save();$('rasBox').innerHTML=rasHTML(a);toast('Link criado ✔')}
+async function etapaRas(id,i){const a=S.atend.find(x=>x.id===id);
+ const {data}=await sb.from('mc_rastreios').select('horarios').eq('token',a.token).maybeSingle();
+ const hs=Object.assign({},data&&data.horarios||{});hs[i]=agora();Object.keys(hs).forEach(k=>{if(+k>i)delete hs[k]});
+ const {error}=await sb.from('mc_rastreios').update({etapa:i,horarios:hs,atualizado_em:new Date().toISOString()}).eq('token',a.token);
+ if(error)return toast('Sem conexão, tenta de novo',1);
+ a.etapa=i;save();$('rasBox').innerHTML=rasHTML(a);toast(i===3?'Pronto! Avisa o cliente 👇':'Cliente atualizado ✔')}
+async function copiaRas(t){try{await navigator.clipboard.writeText(linkRas(t));toast('Link copiado ✔')}catch(e){toast('Não consegui copiar',1)}}
+
+document.addEventListener('DOMContentLoaded',iniciaOnline);
+setInterval(()=>{if(!document.hidden&&DONO)sincroniza()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&DONO)sincroniza()});
 
 rCfg();render();carregaTempo();
 </script>

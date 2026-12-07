@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<title>Acompanhe sua lavagem · MC Lavagem Automotiva</title>
+<meta property="og:title" content="Acompanhe sua lavagem na MC">
+<meta property="og:description" content="Veja em tempo real em que etapa está o seu carro.">
+<meta property="og:image" content="https://tiagopricilianoo.github.io/mcautocare/logo.jpg">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#000;--card:#0f1218;--line:#242a37;--txt:#e8edf5;--mut:#8a96ab;--acc:#418de9}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-size:15px;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:480px;margin:0 auto;padding:18px 16px 36px;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.top img{height:82px}
+.mut{color:var(--mut);font-size:14px;line-height:1.45}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.carro{display:flex;align-items:center;gap:12px}
+.carro .ic{width:44px;height:44px;border-radius:12px;background:#171b24;display:grid;place-items:center;flex:none}
+.hero{background:linear-gradient(135deg,#123a73,#0f1218);border:1px solid #1d3b66;border-radius:18px;padding:20px 18px;display:flex;flex-direction:column;gap:10px}
+.hero.pronto{background:linear-gradient(135deg,#14532d,#0f1218);border-color:#1f6b3c}
+.tag{font-size:12px;font-weight:700;color:#8bbcf5}.pronto .tag{color:#86efac}
+h1{font-size:28px;letter-spacing:-.5px;line-height:1.15}
+.bar{height:10px;border-radius:9px;background:#0b1730;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#418de9,#8bbcf5);transition:width .6s}
+.pronto .bar i{background:linear-gradient(90deg,#22c55e,#86efac)}
+.linha{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;color:#c7d6ea}
+.tl{padding:18px 16px}
+.et{display:flex;gap:14px}
+.et .c{display:flex;flex-direction:column;align-items:center;width:26px;flex:none}
+.et .d{width:26px;height:26px;border-radius:50%;border:2px solid #2e3647;display:grid;place-items:center}
+.et .l{width:2px;flex:1;min-height:26px;background:#2e3647}
+.et.ok .d{background:var(--acc);border-color:var(--acc)}.et.ok .l{background:var(--acc)}
+.et.now .d{background:#12305a;border-color:var(--acc)}
+.et .tx{display:flex;flex-direction:column;gap:2px;padding:2px 0 18px}
+.et .tx b{font-size:15px}.et.pend .tx b{color:#6b7588}
+.et .tx span{font-size:13px;color:var(--mut)}
+.btn{border:none;border-radius:14px;padding:16px;font-size:16px;font-weight:800;background:#22c55e;color:#052e16;text-align:center;text-decoration:none;display:block;min-height:54px}
+.att{font-size:12px;color:#6b7588;text-align:center}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"><p class="mut">Carregando…</p></div>
+</main>
+<script>
+{
+const SB='https://hfaduhtmjpsqjjfumrdf.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmYWR1aHRtanBzcWpqZnVtcmRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjA2ODUsImV4cCI6MjExMjE5NjY4NX0.E6nzbpIk0Ykw4uolSbO43xZ0E95w87m4OYtGo0nx-2w';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const token=decodeURIComponent(location.hash.slice(1)||new URLSearchParams(location.search).get('t')||'');
+const ETAPAS=[['Carro recebido','Seu carro chegou na MC'],['Lavando','Seu carro tá sendo lavado'],['Secando e finalizando','Secagem, pneus e acabamento'],['Pronto pra retirar','Pode vir buscar!']];
+const HERO=['Recebemos seu carro','Lavando seu carro','Finalizando os detalhes','Seu carro tá pronto!'];
+const CHECK='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#04101f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+let timer;
+async function carrega(){
+  if(token.length<16){return vazio()}
+  try{
+    const r=await fetch(`${SB}/rest/v1/rpc/mc_ver_rastreio`,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token})});
+    const d=await r.json();if(!r.ok||!d)return vazio();render(d);
+  }catch(e){/* mantém a última tela e tenta de novo */}
+}
+function vazio(){document.getElementById('app').innerHTML='<div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"><h1 style="margin-top:8px">Link não encontrado</h1><p class="mut">Confere se o link veio completo ou pede um novo pra MC no WhatsApp.</p></div>';clearInterval(timer)}
+function render(d){
+  const e=+d.etapa||0,pr=e===3,h=d.horarios||{};
+  const tl=ETAPAS.map(([t,s],i)=>{const st=i<e||(pr&&i===3)?'ok':i===e?'now':'pend';return`<div class="et ${st}"><div class="c"><span class="d">${st==='ok'?CHECK:''}</span>${i<3?'<span class="l"></span>':''}</div><div class="tx"><b>${t}</b><span>${h[i]?'Às '+esc(h[i]):esc(s)}</span></div></div>`}).join('');
+  document.getElementById('app').innerHTML=`
+  <div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"><p class="mut">${d.cliente?'Oi, '+esc(d.cliente)+'! ':''}Acompanhe sua lavagem em tempo real</p></div>
+  <div class="card carro"><span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c9d2de" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17H3v-5l2-5h11l4 5h1v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5M5 12h15"/></svg></span>
+   <div><b style="font-size:16px">${esc(d.carro||'Seu carro')}</b><div class="mut" style="font-size:13px">${esc(d.servicos||'')}</div></div></div>
+  <div class="hero ${pr?'pronto':''}"><span class="tag">${pr?'Tudo pronto':'Agora'}</span><h1>${HERO[e]}</h1>
+   <div class="bar"><i style="width:${[12,45,78,100][e]}%"></i></div>
+   <div class="linha"><span>Etapa ${e+1} de 4</span>${d.previsao&&!pr?`<span>Previsão: <b style="color:#fff">${esc(d.previsao)}</b></span>`:''}</div></div>
+  <div class="card tl">${tl}</div>
+  <p class="att">Esta página se atualiza sozinha.</p>`;
+  if(pr)clearInterval(timer);
+}
+carrega();timer=setInterval(()=>{if(!document.hidden)carrega()},20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)carrega()});
+}
+</script>
+</body>
+</html>
