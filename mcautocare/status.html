@@ -67,15 +67,15 @@ async function carrega(){
 }
 function vazio(){document.getElementById('app').innerHTML='<div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"><h1 style="margin-top:8px">Link não encontrado</h1><p class="mut">Confere se o link veio completo ou pede um novo pra MC no WhatsApp.</p></div>';clearInterval(timer)}
 function render(d){
-  const e=+d.etapa||0,pr=e===3,h=d.horarios||{};
-  const tl=ETAPAS.map(([t,s],i)=>{const st=i<e||(pr&&i===3)?'ok':i===e?'now':'pend';return`<div class="et ${st}"><div class="c"><span class="d">${st==='ok'?CHECK:''}</span>${i<3?'<span class="l"></span>':''}</div><div class="tx"><b>${t}</b><span>${h[i]?'Às '+esc(h[i]):esc(s)}</span></div></div>`}).join('');
+  const e=d.etapa==null?0:+d.etapa,pr=e===3,ag=e<0,h=d.horarios||{};
+  const tl=ETAPAS.map(([t,s],i)=>{const st=i<e||(pr&&i===3)?'ok':i===e?'now':'pend';if(ag&&i===0)s='Quando você deixar o carro na MC';return`<div class="et ${st}"><div class="c"><span class="d">${st==='ok'?CHECK:''}</span>${i<3?'<span class="l"></span>':''}</div><div class="tx"><b>${t}</b><span>${h[i]?'Às '+esc(h[i]):esc(s)}</span></div></div>`}).join('');
   document.getElementById('app').innerHTML=`
   <div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"><p class="mut">${d.cliente?'Oi, '+esc(d.cliente)+'! ':''}Acompanhe sua lavagem em tempo real</p></div>
   <div class="card carro"><span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c9d2de" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17H3v-5l2-5h11l4 5h1v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5M5 12h15"/></svg></span>
    <div><b style="font-size:16px">${esc(d.carro||'Seu carro')}</b><div class="mut" style="font-size:13px">${esc(d.servicos||'')}</div></div></div>
-  <div class="hero ${pr?'pronto':''}"><span class="tag">${pr?'Tudo pronto':'Agora'}</span><h1>${HERO[e]}</h1>
+  ${ag?`<div class="hero"><span class="tag">Horário confirmado</span><h1>${esc(d.agendado_para||'Te esperamos!')}</h1><div class="linha"><span>Esta página mostra cada etapa quando seu carro chegar na MC.</span></div></div>`:`<div class="hero ${pr?'pronto':''}"><span class="tag">${pr?'Tudo pronto':'Agora'}</span><h1>${HERO[e]}</h1>
    <div class="bar"><i style="width:${[12,45,78,100][e]}%"></i></div>
-   <div class="linha"><span>Etapa ${e+1} de 4</span>${d.previsao&&!pr?`<span>Previsão: <b style="color:#fff">${esc(d.previsao)}</b></span>`:''}</div></div>
+   <div class="linha"><span>Etapa ${e+1} de 4</span>${d.previsao&&!pr?`<span>Previsão: <b style="color:#fff">${esc(d.previsao)}</b></span>`:''}</div></div>`}
   <div class="card tl">${tl}</div>
   <p class="att">Esta página se atualiza sozinha.</p>`;
   if(pr)clearInterval(timer);

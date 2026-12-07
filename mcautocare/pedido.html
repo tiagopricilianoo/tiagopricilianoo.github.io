@@ -46,7 +46,7 @@ const TOPO='<a href="agendar.html" style="color:#8bbcf5;font-weight:700;text-dec
 const ST={pendente:['Aguardando confirmação','#451a03','#fbbf24'],confirmado:['Confirmado','#14532d','#86efac'],cancelado:['Desmarcado','#1c0d0d','#fca5a5'],recusado:['Não confirmado','#1c0d0d','#fca5a5']};
 let A=null,L=null,perg=false;
 const quando=a=>new Date(a.data+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' às '+a.hora;
-const waMC=txt=>{let n=String(L&&L.tel||'').replace(/\D/g,'');if(!n)return'';if(n.length<=11)n='55'+n;return`https://wa.me/${n}?text=${encodeURIComponent(txt)}`};
+const waMC=txt=>{let n=String(L&&L.tel||'').replace(/\D/g,'');if(!n)return'';if(n.length<=11)n='55'+n;return`https://api.whatsapp.com/send?phone=${n}&text=${encodeURIComponent(txt)}`};
 async function carrega(){
   if(token.length<24)return vazio();
   try{[A,L]=await Promise.all([rpc('mc_ver_agendamento',{p_token:token}),rpc('mc_dados_loja').catch(()=>null)]);if(!A)return vazio();render()}

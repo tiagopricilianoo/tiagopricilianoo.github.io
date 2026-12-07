@@ -374,7 +374,8 @@ function fecha(){$('ov').classList.remove('on');document.body.classList.remove('
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('dlg').classList.contains('on'))$('dlg').classList.remove('on');else fecha()}});
 function seg(id,opts,val){return`<div class="seg" id="${id}" data-v="${esc(val)}">${opts.map(([k,l])=>`<button type="button" class="${k===val?'on':''}" onclick="this.parentNode.dataset.v='${k}';[...this.parentNode.children].forEach(b=>b.classList.toggle('on',b===this));segChange('${id}')">${l}</button>`).join('')}</div>`}
 function segChange(id){if(id==='sStatus'||id==='sPago'){const f=$('sStatus').dataset.v==='feito';$('boxPago').style.display=f?'block':'none';$('boxForma').style.display=f&&$('sPago').dataset.v==='1'?'block':'none'}}
-const waLink=(tel,msg)=>{let n=String(tel).replace(/\D/g,'');if(n.length<=11)n='55'+n;return`https://wa.me/${n}${msg?'?text='+encodeURIComponent(msg):''}`};
+const semEmoji=t=>String(t).replace(/\p{Extended_Pictographic}\uFE0F?/gu,'').replace(/[ \t]{2,}/g,' ').replace(/ +([!?.,])/g,'$1').trim();
+const waLink=(tel,msg)=>{let n=String(tel).replace(/\D/g,'');if(n.length<=11)n='55'+n;return`https://api.whatsapp.com/send?phone=${n}${msg?'&text='+encodeURIComponent(semEmoji(msg)):''}`};
 
 /* ATENDIMENTO */
 function formAtend(id,clienteId){
@@ -665,7 +666,9 @@ async function confirmaPed(id){const p=PED.find(x=>x.id===id);if(!p)return;
  const svs=[...(p.servicos||[])];if(p.busca){const b=S.catalogo.find(x=>/^busca/i.test(x.nome));svs.push(b?b.nome:'Busca e entrega')}
  S.atend.push({id:uid(),clienteId:c.id,veiculo:(c.veiculos||'').split(/[;\n]/)[0].trim(),servicos:svs,valor:+p.valor||0,data:p.data,hora:p.hora,status:'agendado',pago:false,forma:'Pix',obs:p.obs?'Pedido online: '+p.obs:'Pedido online',pedidoId:id});
  save();PED=PED.filter(x=>x.id!==id);render();rPedidos();
- const msg=`Fala ${p.nome.split(' ')[0]}! Seu horário na MC tá confirmado: ${fmtDia(p.data)} às ${p.hora} (${svs.join(' + ')}). Te espero! 🚗✨`+(p.token?`\nSe precisar desmarcar: ${PUB}pedido.html#${p.token}`:'');
+ const novo=S.atend[S.atend.length-1];let tkR='';
+ try{tkR=novoToken();const r=await sb.from('mc_rastreios').insert({token:tkR,cliente:p.nome.split(' ')[0],carro:novo.veiculo||'',servicos:svs.join(' + '),etapa:-1,agendado_para:`${fmtDia(p.data)} às ${p.hora}`,horarios:{}});if(r.error)tkR='';else{novo.token=tkR;novo.etapa=-1;save()}}catch(x){tkR=''}
+ const msg=`Fala ${p.nome.split(' ')[0]}! Seu horário na MC tá confirmado: ${fmtDia(p.data)} às ${p.hora} (${svs.join(' + ')}). Te espero!`+(tkR?`\n\nAcompanhe sua lavagem em tempo real: ${linkRas(tkR)}`:'')+(p.token?`\n\nSe precisar desmarcar: ${PUB}pedido.html#${p.token}`:'');
  abre(`<h2>Confirmado ✔</h2><div class="card" style="line-height:1.5">Já tá na agenda de <b>${fmtDia(p.data)} às ${esc(p.hora)}</b>. Avisa o cliente:</div><a class="btn" style="display:block;text-align:center;text-decoration:none;background:#22c55e;color:#052e16" href="${waLink(p.tel,msg)}" target="_blank" onclick="fecha()">Avisar no WhatsApp</a><button class="btn sec" onclick="fecha()">Depois</button>`)}
 function recusaPed(id){const p=PED.find(x=>x.id===id);if(!p)return;
  pergunta(`Recusar o pedido de ${p.nome}?`,'Recusar',async()=>{const {error}=await sb.from('mc_agendamentos').update({status:'recusado',importado:true}).eq('id',id);if(error)return toast('Sem conexão, tenta de novo',1);
@@ -676,6 +679,7 @@ function recusaPed(id){const p=PED.find(x=>x.id===id);if(!p)return;
 /* Acompanhamento da lavagem */
 const ETP=['Recebido','Lavando','Secando','Pronto'];
 const linkRas=t=>PUB+'status.html#'+t;
+const novoToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>(b%36).toString(36)).join('')+Date.now().toString(36).slice(-4);
 function rasHTML(a){
  if(!DONO)return'<div style="color:var(--mut);font-size:13.5px;line-height:1.45">Liga o <b>Agendamento online</b> em Ajustes pra mandar pro cliente um link que mostra em que etapa tá o carro.</div>';
  const c=cli(a.clienteId);
@@ -684,9 +688,9 @@ function rasHTML(a){
  const e=a.etapa||0,msg=(c?`Fala ${c.nome.split(' ')[0]}! `:'')+`Acompanha a lavagem do seu carro aqui: ${linkRas(a.token)}`;
  return`<div style="color:var(--mut);font-size:12.5px;margin-bottom:8px">Toca na etapa pra atualizar o cliente:</div>
   <div class="two">${ETP.map((n,i)=>`<button type="button" class="btn ${i===e?'':'sec'}" style="margin:0;padding:12px;${i<e?'color:#8bbcf5':''}" onclick="etapaRas('${a.id}',${i})">${i<e?'✓ ':''}${n}</button>`).join('')}</div>
-  ${c&&c.tel?`<a class="wa" style="margin-top:12px;display:flex;justify-content:center" href="${waLink(c.tel,e===3?`Fala ${c.nome.split(' ')[0]}! Seu carro tá pronto e brilhando ✨ Pode vir buscar! ${linkRas(a.token)}`:msg)}" target="_blank">💬 ${e===3?'Avisar que tá pronto':'Enviar link no WhatsApp'}</a>`:`<button class="btn sec" onclick="copiaRas('${a.token}')">Copiar link</button>`}`}
+  ${c&&c.tel?`<a class="wa" style="margin-top:12px;display:flex;justify-content:center" href="${waLink(c.tel,e===3?`Fala ${c.nome.split(' ')[0]}! Seu carro tá pronto e brilhando. Pode vir buscar! ${linkRas(a.token)}`:msg)}" target="_blank">💬 ${e===3?'Avisar que tá pronto':'Enviar link no WhatsApp'}</a>`:`<button class="btn sec" onclick="copiaRas('${a.token}')">Copiar link</button>`}`}
 async function criaRas(id){const a=S.atend.find(x=>x.id===id),c=cli(a.clienteId);
- const tk=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>(b%36).toString(36)).join('')+Date.now().toString(36).slice(-4);
+ const tk=novoToken();
  const {error}=await sb.from('mc_rastreios').insert({token:tk,cliente:c?c.nome.split(' ')[0]:'',carro:a.veiculo||(c&&c.veiculos||'').split(/[;\n]/)[0]||'',servicos:a.servicos.join(' + '),etapa:0,previsao:($('rasPrev')||{}).value||'',horarios:{0:agora()}});
  if(error)return toast('Sem conexão, tenta de novo',1);
  a.token=tk;a.etapa=0;save();$('rasBox').innerHTML=rasHTML(a);toast('Link criado ✔')}
