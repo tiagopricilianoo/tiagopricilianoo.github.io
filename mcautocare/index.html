@@ -223,7 +223,11 @@ if(!S)S={clientes:[],atend:[],despesas:[],catalogo:[
  {nome:'Lavagem de motor',preco:60},{nome:'Busca e entrega',preco:20}]};
 S.cfg=Object.assign({nome:'MC Lavagem Automotiva',tel:'',end:'',pix:'',validade:7,txt:'Obrigado pela preferência! Seu carro em boas mãos.',logo:'',numOrc:0,lat:null,lon:null,cidade:'',diasSumido:15,msgRadar:'Fala {nome}! Aqui é da MC Lavagem Automotiva. {clima} Bora deixar {carro} brilhando? Tenho horário essa semana!'},S.cfg||{});
 S.contatos=S.contatos||{};
-if(!S.cfg.onDias)S.cfg.onDias=[1,2,3,4,5,6];if(!S.cfg.onHoras)S.cfg.onHoras=['08:00','09:00','10:00','11:00','13:00','14:00','15:00','16:00'];
+if(!S.cfg.onDias)S.cfg.onDias=[1,2,3,4,5,6];
+function geraHoras(ab,fe,passo){const m=x=>{const[a,b]=String(x).split(':').map(Number);return a*60+(b||0)},f=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
+ const r=[];for(let t=m(ab);t+30<=m(fe);t+=(+passo||60))r.push(f(t));return r}
+if(!S.cfg.onAbre){S.cfg.onAbre='07:30';S.cfg.onFecha='17:30';S.cfg.onPasso=60}
+S.cfg.onHoras=geraHoras(S.cfg.onAbre,S.cfg.onFecha,S.cfg.onPasso);
 let S0;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Não consegui salvar no aparelho',1)}agendaSync()};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -566,7 +570,9 @@ function rOnline(){const e=$('online');if(!e)return;
  e.innerHTML=`<div style="color:var(--ok);font-weight:700;font-size:14px">● Ligado</div><div style="color:var(--mut);font-size:12.5px;margin-top:2px">${esc(SESS.user.email)}</div>
   <label>Link pra colocar na bio do Insta</label><div style="display:flex;gap:8px"><input value="${LINK_AG}" readonly onclick="this.select()"><button class="btn sec" style="margin:0;width:auto;padding:0 14px" onclick="compartilhaLink()">Enviar</button></div>
   <label>Dias que atende</label><div class="svcs">${SEMD.map((d,i)=>`<button type="button" class="${c.onDias.includes(i)?'on':''}" onclick="togDia(${i})">${d}</button>`).join('')}</div>
-  <label>Horários (separados por vírgula)</label><input id="onHoras" value="${esc(c.onHoras.join(', '))}" onchange="salvaHoras()">
+  <div class="two"><div><label>Abre às</label><input type="time" id="onAbre" value="${esc(c.onAbre)}" onchange="salvaHoras()"></div><div><label>Fecha às</label><input type="time" id="onFecha" value="${esc(c.onFecha)}" onchange="salvaHoras()"></div></div>
+  <label>Horários pro cliente escolher</label><select id="onPasso" onchange="salvaHoras()"><option value="30" ${+c.onPasso===30?'selected':''}>De 30 em 30 minutos</option><option value="60" ${+c.onPasso!==30?'selected':''}>De 1 em 1 hora</option></select>
+  <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">No link: ${esc(c.onHoras.join(', '))}. O serviço precisa terminar até ${esc(c.onFecha)}.</div>
   <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">A tabela de serviços e os horários já agendados aqui vão pro link sozinhos.</div>
   <button class="btn sec" onclick="sincroniza(true)">↻ Atualizar agora</button>
   <label>☁️ Backup na nuvem</label><div id="bkInfo" style="color:var(--mut);font-size:13px">${bkTxt()}</div>
@@ -644,13 +650,14 @@ async function criarConta(){const em=$('onEmail').value.trim(),se=$('onSenha').v
  abre(`<h2>Quase lá 📬</h2><div class="card" style="line-height:1.5">Mandamos um e-mail de confirmação pra <b>${esc(em)}</b>. Toca no link do e-mail, depois volta aqui no app e toca em <b>Entrar</b>.</div><button class="btn" onclick="fecha()">Beleza</button>`)}
 async function sair(){pergunta('Desconectar o agendamento online deste celular?','Desconectar',async()=>{await sb.auth.signOut();SESS=null;DONO=false;PED=[];rPedidos();rOnline()})}
 function togDia(i){const d=S.cfg.onDias;S.cfg.onDias=d.includes(i)?d.filter(x=>x!==i):[...d,i].sort();save();rOnline()}
-function salvaHoras(){const v=$('onHoras').value.split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\d{1,2})(?:[:h](\d{2}))?$/);return m?String(Math.min(23,+m[1])).padStart(2,'0')+':'+(m[2]||'00'):null}).filter(Boolean);
- if(!v.length)return toast('Coloca pelo menos um horário',1);S.cfg.onHoras=[...new Set(v)].sort();save();rOnline();toast('Horários salvos ✔')}
+function salvaHoras(){const ab=$('onAbre').value,fe=$('onFecha').value,pa=+$('onPasso').value||60;
+ if(!ab||!fe)return toast('Preenche abre e fecha',1);const v=geraHoras(ab,fe,pa);if(!v.length)return toast('O horário de fechar tem que ser depois do de abrir',1);
+ Object.assign(S.cfg,{onAbre:ab,onFecha:fe,onPasso:pa,onHoras:v});save();rOnline();toast('Horário de funcionamento salvo ✔')}
 async function compartilhaLink(){const t='Agende sua lavagem na MC 🚗✨ '+LINK_AG;try{if(navigator.share){await navigator.share({title:'Agende na MC',text:t,url:LINK_AG});return}}catch(e){if(e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(LINK_AG);toast('Link copiado ✔')}catch(e){toast('Segura no link pra copiar',1)}}
 async function sincroniza(manual){if(!DONO)return;
  try{const c=S.cfg,h=hoje();
-  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x)})),dias:c.onDias,horas:c.onHoras,atualizado_em:new Date().toISOString()}).eq('id',1);
+  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x)})),dias:c.onDias,horas:c.onHoras,fecha:c.onFecha,atualizado_em:new Date().toISOString()}).eq('id',1);
   if(r1.error)throw r1.error;
   const occ=[...new Map(S.atend.filter(a=>a.status==='agendado'&&a.data>=h&&a.hora).map(a=>[a.data+a.hora,{data:a.data,hora:a.hora,dur:durDe(a.servicos)}])).values()];
   await sb.from('mc_ocupados').delete().gte('data',h);if(occ.length)await sb.from('mc_ocupados').insert(occ);

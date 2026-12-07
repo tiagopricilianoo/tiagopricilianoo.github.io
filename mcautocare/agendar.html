@@ -84,7 +84,7 @@ const durC=c=>c.dur!=null?+c.dur:(isBusca(c.nome)?0:60);
 const fmtDur=m=>m<60?m+' min':Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):'');
 function durSel(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=durC(c)});return sel.size?Math.max(30,t):60}
 function livres(d){
-  const agora=new Date(),hj=ymd(d)===ymd(agora),D=durSel(),fim=Math.max(...L.horas.map(minH))+60;
+  const agora=new Date(),hj=ymd(d)===ymd(agora),D=durSel(),fim=L.fecha?minH(L.fecha):Math.max(...L.horas.map(minH))+60;
   const oc=ocup.filter(o=>o.data===ymd(d)).map(o=>[minH(o.hora),minH(o.hora)+(+o.dur||60)]);
   return L.horas.filter(h=>{const s=minH(h),e=s+D;if(e>fim)return false;if(oc.some(([a,b])=>s<b&&a<e))return false;
     if(hj)return s>agora.getHours()*60+agora.getMinutes()+30;return true});
