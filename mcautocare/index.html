@@ -100,6 +100,10 @@ textarea{min-height:70px;resize:vertical}
 .bolha{background:#10301f;border:1px solid #1f4d33;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:14px;line-height:1.45;color:#dcfce7;margin-top:6px}
 .chamar{background:#14532d;color:#86efac;border:none;border-radius:10px;padding:9px 13px;font-weight:700;font-size:13.5px;text-decoration:none;white-space:nowrap}
 .chamar.ok{background:var(--card2);color:var(--mut)}
+.grade{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:4px 10px}
+.gl{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}.gl:last-child{border-bottom:none}
+.gl input{flex:1;min-width:0;padding:9px 8px;font-size:16px}.gl span{color:var(--mut);font-size:13px}.gl .gf{flex:1}
+.gd{width:54px;flex:none;background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:10px;padding:10px 0;font-weight:700;font-size:14px;font-family:inherit;min-height:44px}.gd.on{background:#12305a;border-color:var(--acc);color:var(--txt)}
 .toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ok);color:#022c22;padding:10px 18px;border-radius:99px;font-weight:700;z-index:40;display:none}
 </style>
 </head>
@@ -227,7 +231,10 @@ if(!S.cfg.onDias)S.cfg.onDias=[1,2,3,4,5,6];
 function geraHoras(ab,fe,passo){const m=x=>{const[a,b]=String(x).split(':').map(Number);return a*60+(b||0)},f=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
  const r=[];for(let t=m(ab);t+30<=m(fe);t+=(+passo||60))r.push(f(t));return r}
 if(!S.cfg.onAbre){S.cfg.onAbre='07:30';S.cfg.onFecha='17:30';S.cfg.onPasso=60}
-S.cfg.onHoras=geraHoras(S.cfg.onAbre,S.cfg.onFecha,S.cfg.onPasso);
+if(!S.cfg.onGrade){S.cfg.onGrade={};S.cfg.onDias.forEach(i=>S.cfg.onGrade[i]={abre:S.cfg.onAbre,fecha:S.cfg.onFecha});S.cfg.onGrade[0]={abre:'08:00',fecha:'12:00'}}
+function atualizaGrade(){const g=S.cfg.onGrade;S.cfg.onDias=Object.keys(g).map(Number).sort();
+ S.cfg.onHoras=[...new Set(Object.values(g).flatMap(x=>geraHoras(x.abre,x.fecha,S.cfg.onPasso)))].sort()}
+atualizaGrade();
 let S0;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Não consegui salvar no aparelho',1)}agendaSync()};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -569,10 +576,10 @@ function rOnline(){const e=$('online');if(!e)return;
  const c=S.cfg;
  e.innerHTML=`<div style="color:var(--ok);font-weight:700;font-size:14px">● Ligado</div><div style="color:var(--mut);font-size:12.5px;margin-top:2px">${esc(SESS.user.email)}</div>
   <label>Link pra colocar na bio do Insta</label><div style="display:flex;gap:8px"><input value="${LINK_AG}" readonly onclick="this.select()"><button class="btn sec" style="margin:0;width:auto;padding:0 14px" onclick="compartilhaLink()">Enviar</button></div>
-  <label>Dias que atende</label><div class="svcs">${SEMD.map((d,i)=>`<button type="button" class="${c.onDias.includes(i)?'on':''}" onclick="togDia(${i})">${d}</button>`).join('')}</div>
-  <div class="two"><div><label>Abre às</label><input type="time" id="onAbre" value="${esc(c.onAbre)}" onchange="salvaHoras()"></div><div><label>Fecha às</label><input type="time" id="onFecha" value="${esc(c.onFecha)}" onchange="salvaHoras()"></div></div>
-  <label>Horários pro cliente escolher</label><select id="onPasso" onchange="salvaHoras()"><option value="30" ${+c.onPasso===30?'selected':''}>De 30 em 30 minutos</option><option value="60" ${+c.onPasso!==30?'selected':''}>De 1 em 1 hora</option></select>
-  <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">No link: ${esc(c.onHoras.join(', '))}. O serviço precisa terminar até ${esc(c.onFecha)}.</div>
+  <label>Dias e horário de funcionamento</label>
+  <div class="grade">${[1,2,3,4,5,6,0].map(i=>{const g=c.onGrade[i];return`<div class="gl"><button type="button" class="gd ${g?'on':''}" onclick="togDia(${i})" aria-pressed="${!!g}">${SEMD[i]}</button>${g?`<input type="time" value="${esc(g.abre)}" aria-label="${SEMD[i]} abre" onchange="setGrade(${i},'abre',this.value)"><span>às</span><input type="time" value="${esc(g.fecha)}" aria-label="${SEMD[i]} fecha" onchange="setGrade(${i},'fecha',this.value)">`:'<span class="gf">Fechado · toque no dia pra abrir</span>'}</div>`}).join('')}</div>
+  <label>Horários pro cliente escolher</label><select id="onPasso" onchange="S.cfg.onPasso=+this.value;atualizaGrade();save();toast('Salvo ✔')"><option value="30" ${+c.onPasso===30?'selected':''}>De 30 em 30 minutos</option><option value="60" ${+c.onPasso!==30?'selected':''}>De 1 em 1 hora</option></select>
+  <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">O serviço sempre precisa terminar até o horário de fechar daquele dia.</div>
   <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">A tabela de serviços e os horários já agendados aqui vão pro link sozinhos.</div>
   <button class="btn sec" onclick="sincroniza(true)">↻ Atualizar agora</button>
   <label>☁️ Backup na nuvem</label><div id="bkInfo" style="color:var(--mut);font-size:13px">${bkTxt()}</div>
@@ -649,7 +656,10 @@ async function criarConta(){const em=$('onEmail').value.trim(),se=$('onSenha').v
  if(data.session){SESS=data.session;if(await viraDono()){rOnline();sincroniza();return toast('Agendamento online ligado ✔')}}
  abre(`<h2>Quase lá 📬</h2><div class="card" style="line-height:1.5">Mandamos um e-mail de confirmação pra <b>${esc(em)}</b>. Toca no link do e-mail, depois volta aqui no app e toca em <b>Entrar</b>.</div><button class="btn" onclick="fecha()">Beleza</button>`)}
 async function sair(){pergunta('Desconectar o agendamento online deste celular?','Desconectar',async()=>{await sb.auth.signOut();SESS=null;DONO=false;PED=[];rPedidos();rOnline()})}
-function togDia(i){const d=S.cfg.onDias;S.cfg.onDias=d.includes(i)?d.filter(x=>x!==i):[...d,i].sort();save();rOnline()}
+function togDia(i){const g=S.cfg.onGrade;if(g[i]){if(Object.keys(g).length<2)return toast('Precisa abrir pelo menos um dia',1);delete g[i]}else{const ref=g[1]||Object.values(g)[0]||{abre:'07:30',fecha:'17:30'};g[i]={...ref}}atualizaGrade();save();rOnline()}
+function setGrade(i,k,v){const g=S.cfg.onGrade[i];if(!g||!v)return;const novo={...g,[k]:v};
+ if(!geraHoras(novo.abre,novo.fecha,S.cfg.onPasso).length){toast('O horário de fechar tem que ser depois do de abrir',1);return rOnline()}
+ S.cfg.onGrade[i]=novo;atualizaGrade();save();toast('Horário salvo ✔')}
 function salvaHoras(){const ab=$('onAbre').value,fe=$('onFecha').value,pa=+$('onPasso').value||60;
  if(!ab||!fe)return toast('Preenche abre e fecha',1);const v=geraHoras(ab,fe,pa);if(!v.length)return toast('O horário de fechar tem que ser depois do de abrir',1);
  Object.assign(S.cfg,{onAbre:ab,onFecha:fe,onPasso:pa,onHoras:v});save();rOnline();toast('Horário de funcionamento salvo ✔')}
@@ -657,7 +667,7 @@ async function compartilhaLink(){const t='Agende sua lavagem na MC 🚗✨ '+LIN
  try{await navigator.clipboard.writeText(LINK_AG);toast('Link copiado ✔')}catch(e){toast('Segura no link pra copiar',1)}}
 async function sincroniza(manual){if(!DONO)return;
  try{const c=S.cfg,h=hoje();
-  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x)})),dias:c.onDias,horas:c.onHoras,fecha:c.onFecha,atualizado_em:new Date().toISOString()}).eq('id',1);
+  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x)})),dias:c.onDias,horas:c.onHoras,fecha:c.onFecha,grade:c.onGrade,passo:+c.onPasso||60,atualizado_em:new Date().toISOString()}).eq('id',1);
   if(r1.error)throw r1.error;
   const occ=[...new Map(S.atend.filter(a=>a.status==='agendado'&&a.data>=h&&a.hora).map(a=>[a.data+a.hora,{data:a.data,hora:a.hora,dur:durDe(a.servicos)}])).values()];
   await sb.from('mc_ocupados').delete().gte('data',h);if(occ.length)await sb.from('mc_ocupados').insert(occ);
