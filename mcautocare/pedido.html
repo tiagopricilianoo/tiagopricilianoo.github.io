@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<title>Meu agendamento · MC Lavagem Automotiva</title>
+<meta property="og:title" content="Seu agendamento na MC">
+<meta property="og:description" content="Veja os detalhes ou desmarque seu horário.">
+<meta property="og:image" content="https://mcautocare.netlify.app/logo.jpg">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#000;--card:#0f1218;--card2:#171b24;--line:#242a37;--txt:#e8edf5;--mut:#8a96ab;--acc:#418de9}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-size:15px;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:480px;margin:0 auto;padding:18px 16px 36px;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.top img{height:82px}
+h1{font-size:25px;letter-spacing:-.4px;text-align:center}
+.mut{color:var(--mut);font-size:14px;line-height:1.45;text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:15px}.row span{color:var(--mut)}.row b{text-align:right}
+.pill{align-self:center;font-size:13px;font-weight:700;padding:6px 14px;border-radius:99px}
+.btn{border:none;border-radius:14px;padding:16px;font-size:16px;font-weight:800;font-family:inherit;text-align:center;text-decoration:none;display:block;width:100%;min-height:54px;cursor:pointer}
+.wa{background:#22c55e;color:#052e16}.sec{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+.del{background:none;color:#f87171;border:1px solid #4c1d1d}
+.err{background:#3b1212;border:1px solid #7f1d1d;color:#fecaca;border-radius:12px;padding:12px 14px;font-size:14px}
+.conf{background:#1c0d0d;border:1px solid #7f1d1d;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+button:focus-visible,a:focus-visible{outline:2px solid #8bbcf5;outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="app"><div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"><p class="mut">Carregando…</p></div></main>
+<script>
+{
+const SB='https://hfaduhtmjpsqjjfumrdf.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmYWR1aHRtanBzcWpqZnVtcmRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjA2ODUsImV4cCI6MjExMjE5NjY4NX0.E6nzbpIk0Ykw4uolSbO43xZ0E95w87m4OYtGo0nx-2w';
+const rpc=async(fn,body)=>{const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||'Não deu certo, tenta de novo');return j};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const $=id=>document.getElementById(id);
+const token=decodeURIComponent(location.hash.slice(1)||'');
+const TOPO='<div class="top"><img src="logo.jpg" alt="MC Lavagem Automotiva"></div>';
+const ST={pendente:['Aguardando confirmação','#451a03','#fbbf24'],confirmado:['Confirmado','#14532d','#86efac'],cancelado:['Desmarcado','#1c0d0d','#fca5a5'],recusado:['Não confirmado','#1c0d0d','#fca5a5']};
+let A=null,L=null,perg=false;
+const quando=a=>new Date(a.data+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' às '+a.hora;
+const waMC=txt=>{let n=String(L&&L.tel||'').replace(/\D/g,'');if(!n)return'';if(n.length<=11)n='55'+n;return`https://wa.me/${n}?text=${encodeURIComponent(txt)}`};
+async function carrega(){
+  if(token.length<24)return vazio();
+  try{[A,L]=await Promise.all([rpc('mc_ver_agendamento',{p_token:token}),rpc('mc_dados_loja').catch(()=>null)]);if(!A)return vazio();render()}
+  catch(e){$('app').innerHTML=TOPO+'<h1>Sem conexão</h1><p class="mut">Não consegui carregar agora. Tenta de novo em instantes.</p>'}
+}
+function vazio(){$('app').innerHTML=TOPO+'<h1>Agendamento não encontrado</h1><p class="mut">Confere se o link veio completo ou fala com a MC no WhatsApp.</p>'}
+function render(erro){
+  const s=ST[A.status]||ST.pendente,ativo=A.status==='pendente'||A.status==='confirmado',pode=ativo&&!A.passou;
+  const svs=(A.servicos||[]).join(' + ')+(A.busca?' + busca e entrega':'');
+  const wa=waMC(A.status==='cancelado'?`Oi! Sou ${A.nome}, desmarquei ${quando(A)} pelo site. Quero ver outro horário.`:`Oi! Sou ${A.nome}, sobre meu horário de ${quando(A)}.`);
+  $('app').innerHTML=TOPO+`
+  <h1>${A.status==='cancelado'?'Horário desmarcado':'Seu agendamento'}</h1>
+  <span class="pill" style="background:${s[1]};color:${s[2]}">${s[0]}</span>
+  <div class="card">
+    <div class="row"><span>Quando</span><b>${esc(quando(A))}</b></div>
+    <div class="row"><span>Serviço</span><b>${esc(svs)}</b></div>
+    <div class="row"><span>Valor</span><b>${R(A.valor)}</b></div>
+  </div>
+  ${erro?`<div class="err" role="alert">${esc(erro)}</div>`:''}
+  ${pode&&!perg?`<button class="btn del" id="bDes">Desmarcar horário</button>`:''}
+  ${pode&&perg?`<div class="conf"><b style="font-size:16px">Desmarcar ${esc(quando(A))}?</b><span class="mut" style="text-align:left">O horário fica livre pra outra pessoa.</span><button class="btn del" style="background:#7f1d1d;color:#fff;border:none" id="bSim">Sim, desmarcar</button><button class="btn sec" id="bNao">Voltar</button></div>`:''}
+  ${ativo&&A.passou?'<p class="mut">Esse horário já passou.</p>':''}
+  ${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener">${A.status==='cancelado'?'Remarcar pelo WhatsApp':'Falar com a MC no WhatsApp'}</a>`:''}
+  ${A.status==='cancelado'||A.status==='recusado'?'<a class="btn sec" href="agendar.html">Escolher outro horário</a>':''}`;
+  if($('bDes'))$('bDes').onclick=()=>{perg=true;render()};
+  if($('bNao'))$('bNao').onclick=()=>{perg=false;render()};
+  if($('bSim'))$('bSim').onclick=desmarcar;
+}
+async function desmarcar(){
+  const b=$('bSim');b.disabled=true;b.textContent='Desmarcando…';
+  try{await rpc('mc_cancelar_agendamento',{p_token:token});A.status='cancelado';perg=false;
+    try{const m=JSON.parse(localStorage.getItem('mc_meus')||'[]').filter(x=>x.t!==token);localStorage.setItem('mc_meus',JSON.stringify(m))}catch(e){}
+    render();window.scrollTo(0,0)}
+  catch(e){perg=false;render(e.message)}
+}
+carrega();
+}
+</script>
+</body>
+</html>

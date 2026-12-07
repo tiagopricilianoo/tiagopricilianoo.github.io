@@ -84,6 +84,9 @@ function livres(d){
   return L.horas.filter(h=>{if(ocup.has(ymd(d)+'|'+h))return false;if(hj){const[H,M]=h.split(':').map(Number);return H*60+M>agora.getHours()*60+agora.getMinutes()+30}return true});
 }
 function total(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=+c.preco});const b=L.catalogo.find(c=>isBusca(c.nome));if(b&&$('busca')&&$('busca').checked)t+=+b.preco;return t}
+function meusHTML(){let m=[];try{m=JSON.parse(localStorage.getItem('mc_meus')||'[]')}catch(e){}
+  const hj=ymd(new Date()),f=m.filter(x=>x.d>=hj);if(!f.length)return'';const x=f[f.length-1];
+  return`<a href="pedido.html#${esc(x.t)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#12305a;border:1px solid #418de9;border-radius:14px;padding:13px 14px;color:#e8edf5;text-decoration:none"><span>Você já tem horário em <b>${esc(x.d.split('-').reverse().slice(0,2).join('/'))} às ${esc(x.h)}</b></span><b style="color:#8bbcf5;white-space:nowrap">Ver ›</b></a>`}
 function render(){
   const svcs=L.catalogo.filter(c=>!isBusca(c.nome)),busca=L.catalogo.find(c=>isBusca(c.nome));
   const lv=dia?livres(dia):[];
@@ -91,6 +94,7 @@ function render(){
   const v={nome:$('fNome')?$('fNome').value:'',tel:$('fTel')?$('fTel').value:'',obs:$('fObs')?$('fObs').value:'',busca:$('busca')?$('busca').checked:false};
   $('app').innerHTML=`
   <div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"><h1>Agende sua lavagem</h1><p class="mut">Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.</p></div>
+  ${meusHTML()}
   <div class="sec"><span class="lbl">1. Serviço (pode marcar mais de um)</span>
    ${svcs.length?svcs.map((c,i)=>`<button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}</span><b>${R(c.preco)}</b></button>`).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
   </div>
@@ -126,18 +130,21 @@ async function enviar(){
   const b=$('enviar');b.disabled=true;b.textContent='Enviando…';
   try{
     const r=await rpc('mc_criar_agendamento',{p_data:ymd(dia),p_hora:hora,p_servicos:[...sel],p_nome:nome,p_tel:tel,p_busca:$('busca')?$('busca').checked:false,p_obs:$('fObs').value.trim()});
-    sucesso(nome,r.valor);
+    try{const m=JSON.parse(localStorage.getItem('mc_meus')||'[]');m.unshift({t:r.token,d:ymd(dia),h:hora});localStorage.setItem('mc_meus',JSON.stringify(m.slice(0,5)))}catch(e){}
+    sucesso(nome,r.valor,r.token);
   }catch(e){b.disabled=false;b.textContent='Confirmar agendamento';await carregaOcupados().catch(()=>{});render();erro(e.message)}
 }
-function sucesso(nome,valor){
+function sucesso(nome,valor,tk){
   const quando=dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' às '+hora;
   let n=String(L.tel||'').replace(/\D/g,'');if(n&&n.length<=11)n='55'+n;
+  const meu=new URL('pedido.html#'+tk,location.href).href;
   const msg=`Oi! Sou ${nome.split(' ')[0]}, acabei de pedir um horário pelo site: ${[...sel].join(', ')} na ${quando}.`;
   $('app').innerHTML=`<div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"></div>
   <div class="ok"><div class="ic"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
   <h1>Pedido enviado!</h1><p class="mut">A MC vai confirmar seu horário pelo WhatsApp em instantes.</p>
   <div class="resumo"><b>${esc([...sel].join(' + '))}</b><br>${esc(quando)}<br>Valor: <b>${R(valor)}</b></div>
-  ${n?`<a class="btn wa" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a MC no WhatsApp</a>`:''}</div>`;
+  ${n?`<a class="btn wa" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a MC no WhatsApp</a>`:''}
+  ${tk?`<a class="btn" style="background:#171b24;color:#e8edf5;border:1px solid #242a37" href="pedido.html#${esc(tk)}">Ver ou desmarcar meu agendamento</a><p class="mut" style="font-size:12.5px">Esse link também vai junto na confirmação pelo WhatsApp.</p>`:''}</div>`;
   window.scrollTo(0,0);
 }
 init();
