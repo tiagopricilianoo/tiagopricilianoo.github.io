@@ -357,7 +357,7 @@ async function gerarOrc(){
  d.text('SERVIÇO',18,y+6);d.text('VALOR',192,y+6,{align:'right'});y+=9;
  d.setFont('helvetica','normal');d.setFontSize(11);d.setTextColor(20,25,35);
  itens.forEach(i=>{if(y>255){d.addPage();y=20}d.setFont('helvetica','normal');d.setFontSize(11);d.setTextColor(20,25,35);const ln=d.splitTextToSize(i.n,140);d.text(ln,18,y+6.5);d.text(M(i.p),192,y+6.5,{align:'right'});let hh=ln.length*5;
-  const ds=((S.catalogo.find(c=>c.nome===i.n)||{}).desc||'').trim();if(ds){d.setFontSize(9);d.setTextColor(110,120,135);const dl=d.splitTextToSize(ds,150);d.text(dl,18,y+6.5+hh-0.5);hh+=dl.length*4.2}
+  const its=itensDesc((S.catalogo.find(c=>c.nome===i.n)||{}).desc);if(its.length){d.setFontSize(9);d.setTextColor(110,120,135);const txt=its.length>1?its.map(t=>'•  '+t).join('\n'):its[0];const dl=d.splitTextToSize(txt,150);if(y+6.5+hh+dl.length*4.2>275){d.addPage();y=20;hh=0}d.text(dl,18,y+6.5+hh-0.5);hh+=dl.length*4.2}
   y+=Math.max(10,hh+5);d.setDrawColor(226,232,240);d.line(14,y,196,y)});
  y+=6;d.setFontSize(10);d.setTextColor(90,100,115);
  if(Math.abs(dif)>0.009){d.text('Subtotal',150,y,{align:'right'});d.text(M(sub),192,y,{align:'right'});y+=6;d.text(dif<0?'Desconto':'Adicional',150,y,{align:'right'});d.text((dif<0?'- ':'+ ')+M(Math.abs(dif)),192,y,{align:'right'});y+=5}
@@ -376,6 +376,7 @@ async function gerarOrc(){
  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nome;a.target='_blank';document.body.appendChild(a);a.click();a.remove();
 }
 
+const itensDesc=t=>String(t||'').split('\n').map(x=>x.replace(/^[-•*·]\s*/,'').trim()).filter(Boolean);
 const ehBusca=n=>/^busca/i.test(n||'');
 const durItem=s=>s.dur!=null&&s.dur!==''?+s.dur:(ehBusca(s.nome)?0:60);
 const fmtDur=m=>m<=0?'não ocupa agenda':m<60?m+' min':Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):'');
@@ -383,7 +384,7 @@ function durDe(svs){let t=0;(svs||[]).forEach(n=>{const c=S.catalogo.find(x=>x.n
 const minH=h=>{const[a,b]=String(h).split(':').map(Number);return a*60+(b||0)};
 const hhmm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 function rCat(){
- $('listaCat').innerHTML=S.catalogo.length?S.catalogo.map((s,i)=>`<div class="row" onclick="formCat(${i})"><div class="ic">🧽</div><div class="mid"><div class="t">${esc(s.nome)}</div><div class="s">⏱ ${fmtDur(durItem(s))}${s.desc?' · '+esc(s.desc):''}</div></div><div class="r">${R(s.preco)}</div></div>`).join(''):'<div class="empty">Sem serviços cadastrados.</div>';
+ $('listaCat').innerHTML=S.catalogo.length?S.catalogo.map((s,i)=>`<div class="row" onclick="formCat(${i})"><div class="ic">🧽</div><div class="mid"><div class="t">${esc(s.nome)}</div><div class="s">⏱ ${fmtDur(durItem(s))}${s.desc?' · '+esc(itensDesc(s.desc).length>1?itensDesc(s.desc).length+' itens no que inclui':s.desc):''}</div></div><div class="r">${R(s.preco)}</div></div>`).join(''):'<div class="empty">Sem serviços cadastrados.</div>';
 }
 
 /* SHEET */
@@ -477,13 +478,13 @@ const DURS=[0,15,30,45,60,90,120,150,180,240,300,360,480];
 function formCat(i){const s=typeof i==='number'?S.catalogo[i]:{nome:'',preco:''},dv=typeof i==='number'?durItem(s):60;
  abre(`<h2>${typeof i==='number'?'Editar':'Novo'} serviço</h2>
  <label>Nome</label><input id="sNome" value="${esc(s.nome)}"><label>Preço padrão (R$)</label><input id="sPreco" inputmode="decimal" value="${s.preco}">
- <label>Descrição (opcional)</label><textarea id="sDesc" maxlength="200" placeholder="Ex: lavagem externa, aspiração, painel e vidros por dentro, pretinho nos pneus">${esc(s.desc||'')}</textarea>
- <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">Aparece pro cliente no link de agendamento e no orçamento em PDF.</div>
+ <label>Descrição (opcional)</label><textarea id="sDesc" maxlength="800" style="min-height:150px" placeholder="Um item por linha, ex:&#10;Pré-lavagem&#10;Lavagem detalhada&#10;Pretinho nos pneus" oninput="$('sDescN').textContent=this.value.length+'/800'">${esc(s.desc||'')}</textarea>
+ <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4;display:flex;justify-content:space-between;gap:8px"><span>Cada linha vira um item da lista. Aparece no link de agendamento e no orçamento em PDF.</span><span id="sDescN" style="white-space:nowrap">${(s.desc||'').length}/800</span></div>
  <label>Quanto tempo leva</label><select id="sDur">${(DURS.includes(dv)?DURS:[...DURS,dv].sort((a,b)=>a-b)).map(m=>`<option value="${m}" ${m===dv?'selected':''}>${m===0?'Não ocupa a agenda (ex: busca e entrega)':fmtDur(m)}</option>`).join('')}</select>
  <div style="color:var(--mut);font-size:12px;margin:6px 2px 0;line-height:1.4">O link de agendamento bloqueia esse tempo todo. Ex: 2h às 10:00 ocupa 10:00 e 11:00.</div>
  <button class="btn" onclick="salvaCat(${typeof i==='number'?i:-1})">Salvar</button>
  ${typeof i==='number'?`<button class="btn del" onclick="S.catalogo.splice(${i},1);save();fecha();render()">Excluir</button>`:''}`)}
-function salvaCat(i){const o={nome:$('sNome').value.trim(),preco:num($('sPreco').value),dur:parseInt($('sDur').value)||0,desc:$('sDesc').value.trim().slice(0,200)};if(!o.nome)return;if(i>=0)S.catalogo[i]=o;else S.catalogo.push(o);save();fecha();render();toast('Tabela atualizada ✔')}
+function salvaCat(i){const o={nome:$('sNome').value.trim(),preco:num($('sPreco').value),dur:parseInt($('sDur').value)||0,desc:$('sDesc').value.replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean).join('\n').slice(0,800)};if(!o.nome)return;if(i>=0)S.catalogo[i]=o;else S.catalogo.push(o);save();fecha();render();toast('Tabela atualizada ✔')}
 
 function apaga(col,id){pergunta('Excluir mesmo?','Excluir',()=>{const ax=col==='atend'&&S.atend.find(x=>x.id===id);if(ax&&ax.pedidoId&&ax.status==='agendado'&&DONO)sb.from('mc_agendamentos').update({status:'cancelado',cancelado_por:'dono',cancelado_em:new Date().toISOString(),visto_dono:true}).eq('id',ax.pedidoId).then(()=>{});S[col]=S[col].filter(x=>x.id!==id);if(col==='clientes')S.atend.forEach(a=>{if(a.clienteId===id)a.clienteId=''});save();fecha();render()})}
 
@@ -671,7 +672,7 @@ async function compartilhaLink(){const t='Agende sua lavagem na MC 🚗✨ '+LIN
  try{await navigator.clipboard.writeText(LINK_AG);toast('Link copiado ✔')}catch(e){toast('Segura no link pra copiar',1)}}
 async function sincroniza(manual){if(!DONO)return;
  try{const c=S.cfg,h=hoje();
-  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x),desc:(x.desc||'').slice(0,200)})),dias:c.onDias,horas:c.onHoras,fecha:c.onFecha,grade:c.onGrade,passo:+c.onPasso||60,atualizado_em:new Date().toISOString()}).eq('id',1);
+  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x),desc:(x.desc||'').slice(0,800)})),dias:c.onDias,horas:c.onHoras,fecha:c.onFecha,grade:c.onGrade,passo:+c.onPasso||60,atualizado_em:new Date().toISOString()}).eq('id',1);
   if(r1.error)throw r1.error;
   const occ=[...new Map(S.atend.filter(a=>a.status==='agendado'&&a.data>=h&&a.hora).map(a=>[a.data+a.hora,{data:a.data,hora:a.hora,dur:durDe(a.servicos)}])).values()];
   await sb.from('mc_ocupados').delete().gte('data',h);if(occ.length)await sb.from('mc_ocupados').insert(occ);

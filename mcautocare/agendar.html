@@ -23,6 +23,11 @@ h1{font-size:25px;letter-spacing:-.4px}
 .lbl{font-size:13px;font-weight:700;color:#8bbcf5}
 .svc{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--txt);font:inherit;text-align:left;width:100%;cursor:pointer;min-height:52px}
 .svc b{white-space:nowrap}.svc.on{background:#12305a;border-color:var(--acc)}
+.sw{border-radius:14px}.sw .svc{position:relative}.sw:has(details) .svc{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.inc{background:var(--card);border:1px solid var(--line);border-top:none;border-radius:0 0 14px 14px;padding:0 14px}.sw.on .inc{border-color:var(--acc);background:#0d2244}
+.inc summary{cursor:pointer;color:#8bbcf5;font-size:13.5px;font-weight:700;padding:11px 0;min-height:44px;display:flex;align-items:center;list-style:none}.inc summary::-webkit-details-marker{display:none}
+.inc summary::after{content:'▾';margin-left:6px;transition:transform .2s}.inc[open] summary::after{transform:rotate(180deg)}
+.inc ul{margin:0 0 12px;padding-left:20px;color:#c7d0de;font-size:14px;line-height:1.55}.inc li::marker{color:var(--acc)}
 .dias{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
 .dia{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--txt);font:inherit;cursor:pointer}
 .dia small{font-size:11px;font-weight:600;color:var(--mut)}.dia b{font-size:18px}
@@ -61,7 +66,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const $=id=>document.getElementById(id);
-let L,ocup=[],sel=new Set(),dia=null,hora=null,dias=[];
+let L,ocup=[],sel=new Set(),dia=null,hora=null,dias=[],abertos=new Set();
+const itensDesc=t=>String(t||'').split('\n').map(x=>x.replace(/^[-•*·]\s*/,'').trim()).filter(Boolean);
 const isBusca=n=>/^busca/i.test(n);
 
 async function init(){
@@ -104,7 +110,7 @@ function render(){
   <div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"><h1>Agende sua lavagem</h1><p class="mut">Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.</p></div>
   ${meusHTML()}
   <div class="sec"><span class="lbl">1. Serviço (pode marcar mais de um)</span>
-   ${svcs.length?svcs.map((c,i)=>`<button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}${c.desc?`<small style="display:block;color:#b8c2d3;font-size:13px;margin-top:3px;line-height:1.35">${esc(c.desc)}</small>`:''}<small style="display:block;color:var(--mut);font-size:12.5px;margin-top:3px">⏱ ${fmtDur(durC(c))}</small></span><b>${R(c.preco)}</b></button>`).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
+   ${svcs.length?svcs.map((c,i)=>{const its=itensDesc(c.desc),curta=its.length===1&&its[0].length<=90;return`<div class="sw ${sel.has(c.nome)?'on':''}"><button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}${curta?`<small style="display:block;color:#b8c2d3;font-size:13px;margin-top:3px;line-height:1.35">${esc(its[0])}</small>`:''}<small style="display:block;color:var(--mut);font-size:12.5px;margin-top:3px">⏱ ${fmtDur(durC(c))}</small></span><b>${R(c.preco)}</b></button>${its.length&&!curta?`<details class="inc" data-i="${i}" ${abertos.has(i)?'open':''}><summary>O que inclui (${its.length>1?its.length+' itens':'ver'})</summary><ul>${its.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`:''}</div>`}).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
   </div>
   <div class="sec"><span class="lbl">2. Dia</span>
    <div class="dias">${dias.map((d,i)=>`<button type="button" class="dia ${dia&&ymd(d)===ymd(dia)?'on':''}" data-d="${i}" ${livres(d).length?'':'disabled style="opacity:.4"'}><small>${d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</small><b>${String(d.getDate()).padStart(2,'0')}</b></button>`).join('')}</div>
@@ -122,6 +128,7 @@ function render(){
   <div class="err" id="err" role="alert"></div>
   <button class="btn" id="enviar" type="button">Confirmar agendamento${sel.size?' · '+R(total()):''}</button>
   <p class="mut" style="text-align:center;font-size:12.5px">A MC confirma seu horário pelo WhatsApp.</p>`;
+  document.querySelectorAll('details.inc').forEach(d=>d.ontoggle=()=>{d.open?abertos.add(+d.dataset.i):abertos.delete(+d.dataset.i)});
   document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const n=svcs[+b.dataset.s].nome;sel.has(n)?sel.delete(n):sel.add(n);render()});
   document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{dia=dias[+b.dataset.d];hora=null;render()});
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{hora=b.dataset.h;render()});
