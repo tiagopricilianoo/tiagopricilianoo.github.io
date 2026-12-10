@@ -679,7 +679,7 @@ async function compartilhaLink(){const t='Agende sua lavagem na MC 🚗✨ '+LIN
  try{await navigator.clipboard.writeText(LINK_AG);toast('Link copiado ✔')}catch(e){toast('Segura no link pra copiar',1)}}
 async function sincroniza(manual){if(!DONO)return;
  try{const c=S.cfg,h=hoje();
-  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x),desc:(x.desc||'').slice(0,800)})),dias:c.onDias,horas:c.onHoras,fecha:c.onFecha,grade:c.onGrade,passo:+c.onPasso||60,atualizado_em:new Date().toISOString()}).eq('id',1);
+  const r1=await sb.from('mc_loja').update({nome:c.nome,tel:c.tel,catalogo:S.catalogo.map(x=>({nome:x.nome,preco:+x.preco||0,dur:durItem(x),desc:(x.desc||'').slice(0,800)})),dias:c.onDias,horas:c.onHoras,fecha:c.onFecha,grade:c.onGrade,passo:+c.onPasso||60,...(c.pix&&c.pix.trim()?{pix:c.pix.trim()}:{}),atualizado_em:new Date().toISOString()}).eq('id',1);
   if(r1.error)throw r1.error;
   const occ=[...new Map(S.atend.filter(a=>a.status==='agendado'&&a.data>=h&&a.hora).map(a=>[a.data+a.hora,{data:a.data,hora:a.hora,dur:durDe(a.servicos)}])).values()];
   await sb.from('mc_ocupados').delete().gte('data',h);if(occ.length)await sb.from('mc_ocupados').insert(occ);
@@ -700,6 +700,7 @@ function rPedidos(){const e=$('pedidos');if(!e)return;const av=S.avisos||[];if(!
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="min-width:0"><div style="font-weight:700;font-size:16px">${esc(p.nome)}</div>
   <div style="color:var(--mut);font-size:13px;margin-top:2px">${esc((p.servicos||[]).join(' + '))}${p.busca?' + busca e entrega':''}</div>
   ${p.veiculo==='caminhonete'?`<div style="display:inline-block;margin-top:5px;padding:2px 8px;border-radius:999px;background:#2a1d06;border:1px solid #a16207;color:#fbbf24;font-size:12px;font-weight:700">🛻 Caminhonete</div>`:''}
+  ${p.pagamento==='agora'?`<div style="display:inline-block;margin-top:5px;padding:2px 8px;border-radius:999px;background:#052e16;border:1px solid #15803d;color:#86efac;font-size:12px;font-weight:700">💸 Vai pagar no Pix agora: confere o comprovante</div>`:''}
   <div style="color:#8bbcf5;font-weight:700;font-size:13.5px;margin-top:3px">${fmtDia(p.data)} às ${esc(p.hora)}</div>
   ${p.obs?`<div style="color:var(--mut);font-size:12.5px;margin-top:4px">“${esc(p.obs)}”</div>`:''}</div><b style="white-space:nowrap">${R(p.valor)}</b></div>
   <div class="two"><button class="btn" style="margin-top:12px;padding:12px" onclick="confirmaPed('${p.id}')">Confirmar</button><button class="btn sec" style="margin-top:12px;padding:12px" onclick="recusaPed('${p.id}')">Recusar</button></div></div>`).join('')}
@@ -710,7 +711,7 @@ async function confirmaPed(id){const p=PED.find(x=>x.id===id);if(!p)return;
  if(!c){c={id:uid(),nome:p.nome,tel:p.tel,veiculos:'',obs:''};S.clientes.push(c)}
  const svs=[...(p.servicos||[])];if(p.busca){const b=S.catalogo.find(x=>/^busca/i.test(x.nome));svs.push(b?b.nome:'Busca e entrega')}
  const cam=p.veiculo==='caminhonete';
- S.atend.push({id:uid(),clienteId:c.id,veiculo:(c.veiculos||'').split(/[;\n]/)[0].trim()||(cam?'Caminhonete':''),servicos:svs,valor:+p.valor||0,data:p.data,hora:p.hora,status:'agendado',pago:false,forma:'Pix',obs:'Pedido online'+(cam?' (caminhonete)':'')+(p.obs?': '+p.obs:''),pedidoId:id});
+ S.atend.push({id:uid(),clienteId:c.id,veiculo:(c.veiculos||'').split(/[;\n]/)[0].trim()||(cam?'Caminhonete':''),servicos:svs,valor:+p.valor||0,data:p.data,hora:p.hora,status:'agendado',pago:false,forma:'Pix',obs:'Pedido online'+(cam?' (caminhonete)':'')+(p.pagamento==='agora'?' · pagamento no Pix pelo link':'')+(p.obs?': '+p.obs:''),pedidoId:id});
  save();PED=PED.filter(x=>x.id!==id);render();rPedidos();
  const novo=S.atend[S.atend.length-1];let tkR='';
  try{tkR=novoToken();const r=await sb.from('mc_rastreios').insert({token:tkR,cliente:p.nome.split(' ')[0],carro:novo.veiculo||'',servicos:svs.join(' + '),etapa:-1,agendado_para:`${fmtDia(p.data)} às ${p.hora}`,horarios:{}});if(r.error)tkR='';else{novo.token=tkR;novo.etapa=-1;save()}}catch(x){tkR=''}

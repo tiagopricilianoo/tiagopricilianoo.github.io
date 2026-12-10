@@ -56,24 +56,30 @@ function vazio(){$('app').innerHTML=TOPO+'<h1>Agendamento não encontrado</h1><p
 function render(erro){
   const s=ST[A.status]||ST.pendente,ativo=A.status==='pendente'||A.status==='confirmado',pode=ativo&&!A.passou;
   const svs=(A.servicos||[]).join(' + ')+(A.busca?' + busca e entrega':'');
-  const wa=waMC(A.status==='cancelado'?`Oi! Sou ${A.nome}, desmarquei ${quando(A)} pelo site. Quero ver outro horário.`:`Oi! Sou ${A.nome}, sobre meu horário de ${quando(A)}.`);
+  // Pix pra quem escolheu pagar agora, enquanto o pedido está de pé e o horário não passou
+  const mostraPix=A.pagamento==='agora'&&ativo&&!A.passou&&L&&L.pix&&+A.valor>0&&window.MCPix;
+  const wa=waMC(A.status==='cancelado'?`Oi! Sou ${A.nome}, desmarquei ${quando(A)} pelo site. Quero ver outro horário.`:mostraPix?`Oi! Sou ${A.nome}, paguei ${R(A.valor)} no Pix do meu horário de ${quando(A)}. Segue o comprovante.`:`Oi! Sou ${A.nome}, sobre meu horário de ${quando(A)}.`);
   $('app').innerHTML=TOPO+`
   <h1>${A.status==='cancelado'?'Horário desmarcado':'Seu agendamento'}</h1>
   <span class="pill" style="background:${s[1]};color:${s[2]}">${s[0]}</span>
   <div class="card">
     <div class="row"><span>Quando</span><b>${esc(quando(A))}</b></div>
     <div class="row"><span>Serviço</span><b>${esc(svs)}</b></div>
+    ${A.veiculo==='caminhonete'?'<div class="row"><span>Veículo</span><b>Caminhonete</b></div>':''}
     <div class="row"><span>Valor</span><b>${R(A.valor)}</b></div>
+    <div class="row"><span>Pagamento</span><b>${A.pagamento==='agora'?'Pix agora':'Depois do serviço'}</b></div>
   </div>
+  ${mostraPix?MCPix.html({chave:L.pix,nome:L.pix_nome,cidade:L.pix_cidade,valor:A.valor,txid:'MC'+token.replace(/[^A-Za-z0-9]/g,'').slice(0,10).toUpperCase()})+'<p class="mut" style="font-size:12.5px">Se já pagou, é só mandar o comprovante pelo WhatsApp.</p>':''}
   ${erro?`<div class="err" role="alert">${esc(erro)}</div>`:''}
   ${pode&&!perg?`<button class="btn del" id="bDes">Desmarcar horário</button>`:''}
   ${pode&&perg?`<div class="conf"><b style="font-size:16px">Desmarcar ${esc(quando(A))}?</b><span class="mut" style="text-align:left">O horário fica livre pra outra pessoa.</span><button class="btn del" style="background:#7f1d1d;color:#fff;border:none" id="bSim">Sim, desmarcar</button><button class="btn sec" id="bNao">Voltar</button></div>`:''}
   ${ativo&&A.passou?'<p class="mut">Esse horário já passou.</p>':''}
-  ${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener">${A.status==='cancelado'?'Remarcar pelo WhatsApp':'Falar com a MC no WhatsApp'}</a>`:''}
+  ${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener">${A.status==='cancelado'?'Remarcar pelo WhatsApp':mostraPix?'Mandar comprovante no WhatsApp':'Falar com a MC no WhatsApp'}</a>`:''}
   ${A.status==='cancelado'||A.status==='recusado'?'<a class="btn sec" href="agendar.html">Escolher outro horário</a>':''}`;
   if($('bDes'))$('bDes').onclick=()=>{perg=true;render()};
   if($('bNao'))$('bNao').onclick=()=>{perg=false;render()};
   if($('bSim'))$('bSim').onclick=desmarcar;
+  if(mostraPix)MCPix.monta($('app'),L.pix);
 }
 async function desmarcar(){
   const b=$('bSim');b.disabled=true;b.textContent='Desmarcando…';
@@ -85,5 +91,6 @@ async function desmarcar(){
 carrega();
 }
 </script>
+<script src="pix.js"></script>
 </body>
 </html>

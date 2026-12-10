@@ -66,7 +66,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const $=id=>document.getElementById(id);
-let L,ocup=[],sel=new Set(),dia=null,hora=null,dias=[],abertos=new Set(),veic=null;
+let L,ocup=[],sel=new Set(),dia=null,hora=null,dias=[],abertos=new Set(),veic=null,pag=null;
+// pagamento: Pix agora (QR Code com o valor, pix.js) ou depois do serviço; sem chave Pix publicada, fica só "depois"
+const temPix=()=>!!(L&&L.pix);
+const txidDe=tk=>'MC'+String(tk||'').replace(/[^A-Za-z0-9]/g,'').slice(0,10).toUpperCase();
 const itensDesc=t=>String(t||'').split('\n').map(x=>x.replace(/^[-•*·]\s*/,'').trim()).filter(Boolean);
 const isBusca=n=>/^busca/i.test(n);
 // carro ou caminhonete: só para lavagens de carro (moto e outros serviços ficam de fora); caminhonete soma L.acr_caminhonete em cada lavagem
@@ -142,12 +145,16 @@ function render(){
    ${busca?`<label class="chk"><input type="checkbox" id="busca" ${v.busca?'checked':''}><span>Quero busca e entrega <span style="color:var(--mut)">(+ ${R(busca.preco)})</span></span></label>`:''}
    <label class="f">Observação (opcional)<textarea id="fObs" maxlength="300" placeholder="Ex: carro, endereço pra busca, alguma mancha…">${esc(v.obs)}</textarea></label>
   </div>
+  ${temPix()?`<div class="sec" id="secPag"><span class="lbl">${num()}Pagamento</span>
+   ${[['agora','Pagar agora no Pix','O QR Code aparece assim que você enviar o pedido'],['depois','Pagar depois do serviço','Na hora de buscar: Pix, dinheiro ou cartão']].map(([k,t,d])=>`<button type="button" class="svc ${pag===k?'on':''}" data-p="${k}" aria-pressed="${pag===k}"><span>${t}<small style="display:block;color:${pag===k?'#b8c2d3':'var(--mut)'};font-size:12.5px;margin-top:3px">${d}</small></span>${k==='agora'?'<b style="color:#86efac">Pix</b>':''}</button>`).join('')}
+  </div>`:''}
   <div class="err" id="err" role="alert"></div>
   <button class="btn" id="enviar" type="button">Confirmar agendamento${sel.size?' · '+R(total()):''}</button>
   <p class="mut" style="text-align:center;font-size:12.5px">A MC confirma seu horário pelo WhatsApp.</p>`;
   document.querySelectorAll('details.inc').forEach(d=>d.ontoggle=()=>{d.open?abertos.add(+d.dataset.i):abertos.delete(+d.dataset.i)});
   document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const n=svcs[+b.dataset.s].nome;sel.has(n)?sel.delete(n):sel.add(n);render()});
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{veic=b.dataset.v;render()});
+  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pag=b.dataset.p;render()});
   document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{dia=dias[+b.dataset.d];hora=null;render()});
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{hora=b.dataset.h;render()});
   if($('busca'))$('busca').onchange=()=>{$('enviar').textContent='Confirmar agendamento'+(sel.size?' · '+R(total()):'')};
@@ -162,30 +169,36 @@ async function enviar(){
   if(!dia||!hora)return erro('Escolhe o dia e o horário.');
   if(nome.length<2)return erro('Coloca seu nome.');
   if(dig.length<10)return erro('Coloca seu WhatsApp com DDD.');
+  if(temPix()&&!pag){erro('Escolhe se vai pagar agora no Pix ou depois do serviço.');const s=$('secPag');if(s)s.scrollIntoView({behavior:'smooth',block:'center'});return}
+  const pPag=temPix()&&pag==='agora'?'agora':'depois';
   const b=$('enviar');b.disabled=true;b.textContent='Enviando…';
   try{
-    const r=await rpc('mc_criar_agendamento',{p_data:ymd(dia),p_hora:hora,p_servicos:[...sel],p_nome:nome,p_tel:tel,p_busca:$('busca')?$('busca').checked:false,p_obs:$('fObs').value.trim(),p_veiculo:pVeic});
+    const r=await rpc('mc_criar_agendamento',{p_data:ymd(dia),p_hora:hora,p_servicos:[...sel],p_nome:nome,p_tel:tel,p_busca:$('busca')?$('busca').checked:false,p_obs:$('fObs').value.trim(),p_veiculo:pVeic,p_pagamento:pPag});
     try{const m=JSON.parse(localStorage.getItem('mc_meus')||'[]');m.unshift({t:r.token,d:ymd(dia),h:hora});localStorage.setItem('mc_meus',JSON.stringify(m.slice(0,5)))}catch(e){}
-    sucesso(nome,r.valor,r.token);
+    sucesso(nome,r.valor,r.token,r.pagamento||pPag);
   }catch(e){b.disabled=false;b.textContent='Confirmar agendamento';await carregaOcupados().catch(()=>{});render();erro(e.message)}
 }
-function sucesso(nome,valor,tk){
+function sucesso(nome,valor,tk,pg){
   const quando=dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' às '+hora;
   let n=String(L.tel||'').replace(/\D/g,'');if(n&&n.length<=11)n='55'+n;
   const meu=new URL('pedido.html#'+tk,location.href).href;
   const cam=precisaVeic()&&veic==='caminhonete'?' (caminhonete)':'';
-  const msg=`Oi! Sou ${nome.split(' ')[0]}, acabei de pedir um horário pelo site: ${[...sel].join(', ')}${cam} na ${quando}.`;
+  const agora=pg==='agora'&&temPix()&&+valor>0&&window.MCPix;
+  const msg=`Oi! Sou ${nome.split(' ')[0]}, acabei de pedir um horário pelo site: ${[...sel].join(', ')}${cam} na ${quando}.`+(agora?` Paguei ${R(valor)} no Pix, segue o comprovante.`:'');
   $('app').innerHTML=`<div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"></div>
   <div class="ok"><div class="ic"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
-  <h1>Pedido enviado!</h1><p class="mut">A MC vai confirmar seu horário pelo WhatsApp em instantes.</p>
-  <div class="resumo"><b>${esc([...sel].join(' + '))}</b>${cam?`<br>Veículo: <b>Caminhonete</b>`:''}<br>${esc(quando)}<br>Valor: <b>${R(valor)}</b></div>
-  ${n?`<a class="btn wa" href="https://api.whatsapp.com/send?phone=${n}&text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a MC no WhatsApp</a>`:''}
+  <h1>Pedido enviado!</h1><p class="mut">${agora?'Agora é só pagar o Pix abaixo e mandar o comprovante. A MC confirma seu horário pelo WhatsApp.':'A MC vai confirmar seu horário pelo WhatsApp em instantes.'}</p>
+  <div class="resumo"><b>${esc([...sel].join(' + '))}</b>${cam?`<br>Veículo: <b>Caminhonete</b>`:''}<br>${esc(quando)}<br>Valor: <b>${R(valor)}</b><br>Pagamento: <b>${agora?'Pix agora':'depois do serviço'}</b></div>
+  ${agora?MCPix.html({chave:L.pix,nome:L.pix_nome,cidade:L.pix_cidade,valor,txid:txidDe(tk)}):''}
+  ${n?`<a class="btn wa" href="https://api.whatsapp.com/send?phone=${n}&text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${agora?'Já paguei: mandar comprovante no WhatsApp':'Avisar a MC no WhatsApp'}</a>`:''}
   ${tk?`<a class="btn" style="background:#171b24;color:#e8edf5;border:1px solid #242a37" href="pedido.html#${esc(tk)}">Ver ou desmarcar meu agendamento</a><p class="mut" style="font-size:12.5px">Esse link também vai junto na confirmação pelo WhatsApp.</p>`:''}
   <a href="./" style="color:#8bbcf5;font-weight:700;text-decoration:none;padding:12px">‹ Voltar ao início</a></div>`;
+  if(agora)MCPix.monta($('app'),L.pix);
   window.scrollTo(0,0);
 }
 init();
 }
 </script>
+<script src="pix.js"></script>
 </body>
 </html>
