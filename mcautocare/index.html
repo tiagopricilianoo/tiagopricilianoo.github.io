@@ -699,6 +699,7 @@ function rPedidos(){const e=$('pedidos');if(!e)return;const av=S.avisos||[];if(!
  e.innerHTML=av.map((v,i)=>`<div class="card" style="display:flex;align-items:center;gap:10px;border-color:#7f1d1d;background:#1c0d0d"><div style="flex:1;font-size:14px">❌ <b>${esc(v.txt)}</b><div style="color:var(--mut);font-size:12.5px;margin-top:2px">O horário já voltou a ficar livre no link.</div></div><button class="chamar ok" onclick="S.avisos.splice(${i},1);save();rPedidos()">OK</button></div>`).join('')+(PED.length?`<h3 style="margin-top:2px">📲 Pedidos pelo link (${PED.length})</h3>`:'')+PED.map(p=>`<div class="card" style="border-color:var(--acc)">
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="min-width:0"><div style="font-weight:700;font-size:16px">${esc(p.nome)}</div>
   <div style="color:var(--mut);font-size:13px;margin-top:2px">${esc((p.servicos||[]).join(' + '))}${p.busca?' + busca e entrega':''}</div>
+  ${p.veiculo==='caminhonete'?`<div style="display:inline-block;margin-top:5px;padding:2px 8px;border-radius:999px;background:#2a1d06;border:1px solid #a16207;color:#fbbf24;font-size:12px;font-weight:700">🛻 Caminhonete</div>`:''}
   <div style="color:#8bbcf5;font-weight:700;font-size:13.5px;margin-top:3px">${fmtDia(p.data)} às ${esc(p.hora)}</div>
   ${p.obs?`<div style="color:var(--mut);font-size:12.5px;margin-top:4px">“${esc(p.obs)}”</div>`:''}</div><b style="white-space:nowrap">${R(p.valor)}</b></div>
   <div class="two"><button class="btn" style="margin-top:12px;padding:12px" onclick="confirmaPed('${p.id}')">Confirmar</button><button class="btn sec" style="margin-top:12px;padding:12px" onclick="recusaPed('${p.id}')">Recusar</button></div></div>`).join('')}
@@ -708,7 +709,8 @@ async function confirmaPed(id){const p=PED.find(x=>x.id===id);if(!p)return;
  let c=S.clientes.find(x=>x.tel&&ultDig(x.tel)===ultDig(p.tel));
  if(!c){c={id:uid(),nome:p.nome,tel:p.tel,veiculos:'',obs:''};S.clientes.push(c)}
  const svs=[...(p.servicos||[])];if(p.busca){const b=S.catalogo.find(x=>/^busca/i.test(x.nome));svs.push(b?b.nome:'Busca e entrega')}
- S.atend.push({id:uid(),clienteId:c.id,veiculo:(c.veiculos||'').split(/[;\n]/)[0].trim(),servicos:svs,valor:+p.valor||0,data:p.data,hora:p.hora,status:'agendado',pago:false,forma:'Pix',obs:p.obs?'Pedido online: '+p.obs:'Pedido online',pedidoId:id});
+ const cam=p.veiculo==='caminhonete';
+ S.atend.push({id:uid(),clienteId:c.id,veiculo:(c.veiculos||'').split(/[;\n]/)[0].trim()||(cam?'Caminhonete':''),servicos:svs,valor:+p.valor||0,data:p.data,hora:p.hora,status:'agendado',pago:false,forma:'Pix',obs:'Pedido online'+(cam?' (caminhonete)':'')+(p.obs?': '+p.obs:''),pedidoId:id});
  save();PED=PED.filter(x=>x.id!==id);render();rPedidos();
  const novo=S.atend[S.atend.length-1];let tkR='';
  try{tkR=novoToken();const r=await sb.from('mc_rastreios').insert({token:tkR,cliente:p.nome.split(' ')[0],carro:novo.veiculo||'',servicos:svs.join(' + '),etapa:-1,agendado_para:`${fmtDia(p.data)} às ${p.hora}`,horarios:{}});if(r.error)tkR='';else{novo.token=tkR;novo.etapa=-1;save()}}catch(x){tkR=''}

@@ -66,9 +66,15 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const $=id=>document.getElementById(id);
-let L,ocup=[],sel=new Set(),dia=null,hora=null,dias=[],abertos=new Set();
+let L,ocup=[],sel=new Set(),dia=null,hora=null,dias=[],abertos=new Set(),veic=null;
 const itensDesc=t=>String(t||'').split('\n').map(x=>x.replace(/^[-•*·]\s*/,'').trim()).filter(Boolean);
 const isBusca=n=>/^busca/i.test(n);
+// carro ou caminhonete: só para lavagens de carro (moto e outros serviços ficam de fora); caminhonete soma L.acr_caminhonete em cada lavagem
+const ehLav=n=>/^lavagem/i.test(n)&&!/moto/i.test(n);
+const precisaVeic=()=>[...sel].some(ehLav);
+const acr=()=>+(L&&L.acr_caminhonete!=null?L.acr_caminhonete:40);
+const precoC=c=>+c.preco+(veic==='caminhonete'&&ehLav(c.nome)?acr():0);
+const VEIC={carro:'Carro',caminhonete:'Caminhonete'};
 
 async function init(){
   try{
@@ -97,7 +103,7 @@ function livres(d){
   return hs.filter(h=>{const s=minH(h),e=s+D;if(e>fim)return false;if(oc.some(([a,b])=>s<b&&a<e))return false;
     if(hj)return s>agora.getHours()*60+agora.getMinutes()+30;return true});
 }
-function total(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=+c.preco});const b=L.catalogo.find(c=>isBusca(c.nome));if(b&&$('busca')&&$('busca').checked)t+=+b.preco;return t}
+function total(){let t=0;L.catalogo.forEach(c=>{if(sel.has(c.nome))t+=precoC(c)});const b=L.catalogo.find(c=>isBusca(c.nome));if(b&&$('busca')&&$('busca').checked)t+=+b.preco;return t}
 let MEUS=[];
 async function verificaMeus(){let m=[];try{m=JSON.parse(localStorage.getItem('mc_meus')||'[]')}catch(e){}
   const hj=ymd(new Date());m=m.filter(x=>x&&x.t&&x.d>=hj).slice(0,5);
@@ -112,21 +118,25 @@ function render(){
   const svcs=L.catalogo.filter(c=>!isBusca(c.nome)),busca=L.catalogo.find(c=>isBusca(c.nome));
   const lv=dia?livres(dia):[];
   if(hora&&!lv.includes(hora))hora=null;
+  const pv=precisaVeic();let n=1;const num=()=>(++n)+'. ';
   const v={nome:$('fNome')?$('fNome').value:'',tel:$('fTel')?$('fTel').value:'',obs:$('fObs')?$('fObs').value:'',busca:$('busca')?$('busca').checked:false};
   $('app').innerHTML=`
   <div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"><h1>Agende sua lavagem</h1><p class="mut">Escolha o serviço, o dia e o horário. Leva menos de 1 minuto.</p></div>
   ${meusHTML()}
   <div class="sec"><span class="lbl">1. Serviço (pode marcar mais de um)</span>
-   ${svcs.length?svcs.map((c,i)=>{const its=itensDesc(c.desc),curta=its.length===1&&its[0].length<=90;return`<div class="sw ${sel.has(c.nome)?'on':''}"><button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}${curta?`<small style="display:block;color:#b8c2d3;font-size:13px;margin-top:3px;line-height:1.35">${esc(its[0])}</small>`:''}<small style="display:block;color:var(--mut);font-size:12.5px;margin-top:3px">⏱ ${fmtDur(durC(c))}</small></span><b>${R(c.preco)}</b></button>${its.length&&!curta?`<details class="inc" data-i="${i}" ${abertos.has(i)?'open':''}><summary>O que inclui (${its.length>1?its.length+' itens':'ver'})</summary><ul>${its.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`:''}</div>`}).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
+   ${svcs.length?svcs.map((c,i)=>{const its=itensDesc(c.desc),curta=its.length===1&&its[0].length<=90;return`<div class="sw ${sel.has(c.nome)?'on':''}"><button type="button" class="svc ${sel.has(c.nome)?'on':''}" data-s="${i}" aria-pressed="${sel.has(c.nome)}"><span>${esc(c.nome)}${curta?`<small style="display:block;color:#b8c2d3;font-size:13px;margin-top:3px;line-height:1.35">${esc(its[0])}</small>`:''}<small style="display:block;color:var(--mut);font-size:12.5px;margin-top:3px">⏱ ${fmtDur(durC(c))}</small></span><b>${R(precoC(c))}</b></button>${its.length&&!curta?`<details class="inc" data-i="${i}" ${abertos.has(i)?'open':''}><summary>O que inclui (${its.length>1?its.length+' itens':'ver'})</summary><ul>${its.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`:''}</div>`}).join(''):'<p class="mut">A tabela de serviços ainda não foi publicada.</p>'}
   </div>
-  <div class="sec"><span class="lbl">2. Dia</span>
+  ${pv?`<div class="sec" id="secVeic"><span class="lbl">${num()}Tipo de veículo</span>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${['carro','caminhonete'].map(k=>`<button type="button" class="svc ${veic===k?'on':''}" data-v="${k}" aria-pressed="${veic===k}" style="flex-direction:column;align-items:flex-start;gap:3px"><span>${VEIC[k]}</span><small style="color:${veic===k?'#b8c2d3':'var(--mut)'};font-size:12.5px">${k==='caminhonete'?'+ '+R(acr())+' na lavagem':'Preço normal'}</small></button>`).join('')}</div>
+  </div>`:''}
+  <div class="sec"><span class="lbl">${num()}Dia</span>
    <div class="dias">${dias.map((d,i)=>`<button type="button" class="dia ${dia&&ymd(d)===ymd(dia)?'on':''}" data-d="${i}" ${livres(d).length?'':'disabled style="opacity:.4"'}><small>${d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</small><b>${String(d.getDate()).padStart(2,'0')}</b></button>`).join('')}</div>
   </div>
-  <div class="sec"><span class="lbl">3. Horário${dia?' · '+esc(dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})):''}</span>
+  <div class="sec"><span class="lbl">${num()}Horário${dia?' · '+esc(dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})):''}</span>
    <div class="horas">${(dia?horasDoDia(dia).hs:L.horas).map(h=>`<button type="button" class="hora ${h===hora?'on':''}" data-h="${esc(h)}" ${lv.includes(h)?'':'disabled'}>${esc(h)}</button>`).join('')}</div>
    <span class="mut" style="font-size:12px">${sel.size?`Duração: <b style="color:var(--txt)">${fmtDur(durSel())}</b>${hora?` · termina por volta das <b style="color:var(--txt)">${hhmm(minH(hora)+durSel())}</b>`:''}. `:''}Horários riscados estão ocupados ou não dão tempo pro serviço.</span>
   </div>
-  <div class="sec"><span class="lbl">4. Seus dados</span>
+  <div class="sec"><span class="lbl">${num()}Seus dados</span>
    <label class="f">Nome<input type="text" id="fNome" autocomplete="name" maxlength="80" value="${esc(v.nome)}"></label>
    <label class="f">WhatsApp<input type="tel" id="fTel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="(16) 99999-9999" value="${esc(v.tel)}"></label>
    ${busca?`<label class="chk"><input type="checkbox" id="busca" ${v.busca?'checked':''}><span>Quero busca e entrega <span style="color:var(--mut)">(+ ${R(busca.preco)})</span></span></label>`:''}
@@ -137,6 +147,7 @@ function render(){
   <p class="mut" style="text-align:center;font-size:12.5px">A MC confirma seu horário pelo WhatsApp.</p>`;
   document.querySelectorAll('details.inc').forEach(d=>d.ontoggle=()=>{d.open?abertos.add(+d.dataset.i):abertos.delete(+d.dataset.i)});
   document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const n=svcs[+b.dataset.s].nome;sel.has(n)?sel.delete(n):sel.add(n);render()});
+  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{veic=b.dataset.v;render()});
   document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{dia=dias[+b.dataset.d];hora=null;render()});
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{hora=b.dataset.h;render()});
   if($('busca'))$('busca').onchange=()=>{$('enviar').textContent='Confirmar agendamento'+(sel.size?' · '+R(total()):'')};
@@ -146,12 +157,14 @@ function erro(t){const e=$('err');e.textContent=t;e.style.display='block';e.scro
 async function enviar(){
   const nome=$('fNome').value.trim(),tel=$('fTel').value.trim(),dig=tel.replace(/\D/g,'');
   if(!sel.size)return erro('Escolhe pelo menos um serviço.');
+  if(precisaVeic()&&!veic){erro('Escolhe se é carro ou caminhonete.');const s=$('secVeic');if(s)s.scrollIntoView({behavior:'smooth',block:'center'});return}
+  const pVeic=precisaVeic()?veic:'carro';
   if(!dia||!hora)return erro('Escolhe o dia e o horário.');
   if(nome.length<2)return erro('Coloca seu nome.');
   if(dig.length<10)return erro('Coloca seu WhatsApp com DDD.');
   const b=$('enviar');b.disabled=true;b.textContent='Enviando…';
   try{
-    const r=await rpc('mc_criar_agendamento',{p_data:ymd(dia),p_hora:hora,p_servicos:[...sel],p_nome:nome,p_tel:tel,p_busca:$('busca')?$('busca').checked:false,p_obs:$('fObs').value.trim()});
+    const r=await rpc('mc_criar_agendamento',{p_data:ymd(dia),p_hora:hora,p_servicos:[...sel],p_nome:nome,p_tel:tel,p_busca:$('busca')?$('busca').checked:false,p_obs:$('fObs').value.trim(),p_veiculo:pVeic});
     try{const m=JSON.parse(localStorage.getItem('mc_meus')||'[]');m.unshift({t:r.token,d:ymd(dia),h:hora});localStorage.setItem('mc_meus',JSON.stringify(m.slice(0,5)))}catch(e){}
     sucesso(nome,r.valor,r.token);
   }catch(e){b.disabled=false;b.textContent='Confirmar agendamento';await carregaOcupados().catch(()=>{});render();erro(e.message)}
@@ -160,11 +173,12 @@ function sucesso(nome,valor,tk){
   const quando=dia.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' às '+hora;
   let n=String(L.tel||'').replace(/\D/g,'');if(n&&n.length<=11)n='55'+n;
   const meu=new URL('pedido.html#'+tk,location.href).href;
-  const msg=`Oi! Sou ${nome.split(' ')[0]}, acabei de pedir um horário pelo site: ${[...sel].join(', ')} na ${quando}.`;
+  const cam=precisaVeic()&&veic==='caminhonete'?' (caminhonete)':'';
+  const msg=`Oi! Sou ${nome.split(' ')[0]}, acabei de pedir um horário pelo site: ${[...sel].join(', ')}${cam} na ${quando}.`;
   $('app').innerHTML=`<div class="top"><img src="logo.jpg" alt="${esc(L.nome)}"></div>
   <div class="ok"><div class="ic"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
   <h1>Pedido enviado!</h1><p class="mut">A MC vai confirmar seu horário pelo WhatsApp em instantes.</p>
-  <div class="resumo"><b>${esc([...sel].join(' + '))}</b><br>${esc(quando)}<br>Valor: <b>${R(valor)}</b></div>
+  <div class="resumo"><b>${esc([...sel].join(' + '))}</b>${cam?`<br>Veículo: <b>Caminhonete</b>`:''}<br>${esc(quando)}<br>Valor: <b>${R(valor)}</b></div>
   ${n?`<a class="btn wa" href="https://api.whatsapp.com/send?phone=${n}&text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Avisar a MC no WhatsApp</a>`:''}
   ${tk?`<a class="btn" style="background:#171b24;color:#e8edf5;border:1px solid #242a37" href="pedido.html#${esc(tk)}">Ver ou desmarcar meu agendamento</a><p class="mut" style="font-size:12.5px">Esse link também vai junto na confirmação pelo WhatsApp.</p>`:''}
   <a href="./" style="color:#8bbcf5;font-weight:700;text-decoration:none;padding:12px">‹ Voltar ao início</a></div>`;
